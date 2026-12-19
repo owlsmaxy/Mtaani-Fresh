@@ -11,8 +11,8 @@
 // ============================================================================
 
 window.MTAANI_CONFIG = {
-  supabaseUrl: "https://YOUR_PROJECT_ID.supabase.co",
-  supabaseAnonKey: "YOUR_SUPABASE_ANON_KEY",
+  supabaseUrl: "https://nohetczimhnsinskehdp.supabase.co",
+  supabaseAnonKey: "sb_publishable_O9fh1pJQVklXYCcCXC80uA_TkFaNRWW",
   storageBucket: "product-images",
   deliveryFeeKsh: 100,
   whatsappNumber: "254736344356",
