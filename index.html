@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Fresh mandazi, chapati, milk, bread, eggs, tea and daily groceries delivered in your neighbourhood."
+    />
+    <title>Mtaani Fresh | Online Grocery &amp; Food Shop</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="announcement-banner" class="announcement-banner" role="status" hidden>
+      <p id="announcement-text" class="container"></p>
+    </div>
+
+    <header class="site-header">
+      <nav class="nav container" aria-label="Primary navigation">
+        <a class="logo" href="#home">
+          <span class="logo-mark" aria-hidden="true">M</span>
+          <span>Mtaani Fresh</span>
+        </a>
+
+        <div class="nav-actions-mobile">
+          <a class="cart-pill cart-pill-mobile" href="#cart" aria-label="View shopping cart">
+            <span>Cart</span>
+            <span class="cart-badge" data-cart-count>0</span>
+          </a>
+          <button
+            id="nav-toggle"
+            class="nav-toggle"
+            type="button"
+            aria-label="Toggle navigation menu"
+            aria-expanded="false"
+            aria-controls="nav-menu"
+          >
+            <span class="nav-toggle-bar"></span>
+            <span class="nav-toggle-bar"></span>
+            <span class="nav-toggle-bar"></span>
+          </button>
+        </div>
+
+        <ul id="nav-menu" class="nav-links">
+          <li><a href="#home">Home</a></li>
+          <li><a href="#shop">Shop</a></li>
+          <li><a href="#categories">Categories</a></li>
+          <li><a href="#about">About Us</a></li>
+          <li><a href="#contact">Contact</a></li>
+          <li class="nav-cart-item">
+            <a class="cart-pill" href="#cart" aria-label="View shopping cart">
+              <span>Cart</span>
+              <span class="cart-badge" data-cart-count>0</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </header>
+
+    <main id="home">
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-content">
+            <p id="open-status" class="status" role="status"></p>
+            <h1>Fresh groceries &amp; warm snacks, every morning</h1>
+            <p class="hero-subtitle">
+              Soft mandazi, layered chapati, farm-fresh eggs, milk, bread and spiced tea — prepared
+              daily and ready for pickup or neighbourhood delivery.
+            </p>
+            <div class="hero-actions">
+              <a class="button button-primary" href="#shop">Shop Now</a>
+              <a class="button button-outline-light" href="#cart">View Cart</a>
+            </div>
+            <ul class="hero-highlights" aria-label="Shop highlights">
+              <li>Freshly prepared daily</li>
+              <li>Fair KSh prices</li>
+              <li>Fast local ordering</li>
+            </ul>
+          </div>
+
+          <aside class="hero-panel" aria-label="Daily essentials preview">
+            <div class="hero-panel-header">
+              <span class="hero-panel-label">Popular Today</span>
+              <span class="hero-panel-tag">6 Essentials</span>
+            </div>
+            <div class="hero-mini-grid">
+              <div class="hero-mini-item">
+                <span aria-hidden="true">🍩</span>
+                <div>
+                  <strong>Mandazi</strong>
+                  <span>KSh 10</span>
+                </div>
+              </div>
+              <div class="hero-mini-item">
+                <span aria-hidden="true">🫓</span>
+                <div>
+                  <strong>Chapati</strong>
+                  <span>KSh 20</span>
+                </div>
+              </div>
+              <div class="hero-mini-item">
+                <span aria-hidden="true">🥛</span>
+                <div>
+                  <strong>Fresh Milk</strong>
+                  <span>KSh 60</span>
+                </div>
+              </div>
+              <div class="hero-mini-item">
+                <span aria-hidden="true">🍞</span>
+                <div>
+                  <strong>Bread</strong>
+                  <span>KSh 65</span>
+                </div>
+              </div>
+              <div class="hero-mini-item">
+                <span aria-hidden="true">🥚</span>
+                <div>
+                  <strong>Eggs</strong>
+                  <span>KSh 15</span>
+                </div>
+              </div>
+              <div class="hero-mini-item">
+                <span aria-hidden="true">🍵</span>
+                <div>
+                  <strong>Tea</strong>
+                  <span>KSh 20</span>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="categories" class="section container">
+        <div class="section-header">
+          <div>
+            <p class="eyebrow">Browse by aisle</p>
+            <h2>Product Categories</h2>
+          </div>
+          <p class="section-intro">Select a category to filter items in the shop below.</p>
+        </div>
+        <div id="category-grid" class="category-grid" role="list">
+          <!-- Populated dynamically by script.js -->
+        </div>
+      </section>
+
+      <section id="shop" class="section section-alt">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="eyebrow">Daily essentials</p>
+              <h2>Our Shop</h2>
+            </div>
+            <p class="section-intro">
+              Prices are in Kenyan Shillings (KSh). Search or filter to build your order.
+            </p>
+          </div>
+
+          <div class="shop-controls">
+            <div class="search-box">
+              <label class="sr-only" for="search-input">Search products</label>
+              <input
+                id="search-input"
+                type="search"
+                placeholder="Search mandazi, milk, bread, tea..."
+                autocomplete="off"
+              />
+              <button
+                id="clear-search"
+                class="search-clear"
+                type="button"
+                aria-label="Clear search"
+                hidden
+              >
+                &times;
+              </button>
+            </div>
+            <p id="results-count" class="results-count" aria-live="polite"></p>
+          </div>
+
+          <div id="category-filters" class="filter-bar" role="group" aria-label="Filter by category">
+            <!-- Populated dynamically by script.js -->
+          </div>
+
+          <div id="product-grid" class="cards">
+            <!-- Populated dynamically by script.js (ready for Supabase in Stage 3) -->
+          </div>
+
+          <div id="no-results" class="empty-state" hidden>
+            <h3>No products found</h3>
+            <p>Try a different search term or switch back to all categories.</p>
+            <button id="reset-filters" class="button button-secondary" type="button">
+              Show all products
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="cart" class="section container">
+        <div id="order" class="order-box">
+          <div class="cart-header">
+            <div>
+              <p class="eyebrow">Ready to order</p>
+              <h2>Shopping Cart</h2>
+            </div>
+            <a class="continue-link" href="#shop">Continue shopping &rarr;</a>
+          </div>
+
+          <div id="empty-message" class="cart-empty">
+            <p>Your cart is empty. Browse the shop above and tap Add to Cart.</p>
+            <a class="button button-secondary" href="#shop">Browse products</a>
+          </div>
+
+          <ul id="order-list" class="order-list"></ul>
+
+          <div id="cart-summary" class="cart-summary" hidden>
+            <div class="summary-row">
+              <span>Items</span>
+              <span id="order-item-count">0</span>
+            </div>
+            <div class="summary-row">
+              <span>Subtotal</span>
+              <span id="order-subtotal">KSh 0</span>
+            </div>
+            <div class="summary-row summary-note">
+              <span>Delivery</span>
+              <span>Calculated at checkout</span>
+            </div>
+            <div class="summary-row order-total">
+              <span>Estimated Total</span>
+              <span id="order-total">KSh 0</span>
+            </div>
+          </div>
+
+          <div class="order-actions">
+            <button id="clear-order" class="button button-light" type="button">Clear cart</button>
+            <a id="whatsapp-link" class="button button-primary" href="#cart">
+              Send order on WhatsApp
+            </a>
+          </div>
+
+          <div id="checkout-panel" class="checkout-panel">
+            <h3>Place Order Online</h3>
+            <p class="checkout-note">
+              Save your order straight to Mtaani Fresh. Prices and totals are verified on the
+              server before your order is saved.
+            </p>
+            <div id="checkout-feedback" class="checkout-feedback" role="status" hidden></div>
+
+            <form id="checkout-form" class="checkout-form" novalidate>
+              <div class="checkout-grid">
+                <div class="checkout-field">
+                  <label for="customer-name">Full name *</label>
+                  <input
+                    id="customer-name"
+                    type="text"
+                    maxlength="120"
+                    autocomplete="name"
+                    placeholder="e.g. Jane Wanjiku"
+                    required
+                  />
+                </div>
+
+                <div class="checkout-field">
+                  <label for="customer-phone">Phone number *</label>
+                  <input
+                    id="customer-phone"
+                    type="tel"
+                    maxlength="25"
+                    autocomplete="tel"
+                    placeholder="e.g. 0712 345 678"
+                    required
+                  />
+                </div>
+
+                <div class="checkout-field checkout-field-full">
+                  <label for="delivery-address">
+                    Delivery address (leave blank for pickup — KSh 0; delivery is KSh 100)
+                  </label>
+                  <input
+                    id="delivery-address"
+                    type="text"
+                    maxlength="300"
+                    autocomplete="street-address"
+                    placeholder="e.g. Estate, House/Gate number, Landmark"
+                  />
+                </div>
+
+                <div class="checkout-field">
+                  <label for="payment-method">Payment method</label>
+                  <select id="payment-method">
+                    <option value="Pay on Delivery">Pay on Delivery</option>
+                    <option value="M-Pesa">M-Pesa (pending verification)</option>
+                  </select>
+                </div>
+              </div>
+
+              <button id="place-order-btn" class="button button-navy" type="submit">
+                Confirm &amp; Place Order
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <section id="about" class="section section-alt">
+        <div class="container">
+          <div class="about-grid">
+            <div>
+              <p class="eyebrow">Our story</p>
+              <h2>About Us</h2>
+              <p class="about-copy">
+                We are a small family kiosk serving the neighbourhood since 2020. We cook early,
+                source fresh essentials, and keep our prices fair so every home starts the day well.
+              </p>
+            </div>
+            <div class="feature-list">
+              <div class="feature-item">
+                <h3>Fresh Every Morning</h3>
+                <p>Mandazi, chapati, and spiced tea prepared hot before the morning rush.</p>
+              </div>
+              <div class="feature-item">
+                <h3>Trusted Everyday Stock</h3>
+                <p>Quality milk, daily bread, and farm-fresh eggs restocked regularly.</p>
+              </div>
+              <div class="feature-item">
+                <h3>Honest Local Pricing</h3>
+                <p>Clear prices in KSh with easy ordering for pickup or quick delivery.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="contact" class="section container">
+        <div class="contact-card">
+          <div>
+            <p class="eyebrow">Visit or message us</p>
+            <h2>Contact Us</h2>
+            <p class="section-intro">
+              Have a question about stock, bulk orders, or delivery? Reach out anytime during shop
+              hours.
+            </p>
+            <ul class="contact-list">
+              <li><strong>Location:</strong> Near the main stage, Nairobi</li>
+              <li><strong>Hours:</strong> Monday to Saturday, 6:00 am to 8:00 pm</li>
+              <li><strong>Phone:</strong> 0700 000 000</li>
+            </ul>
+          </div>
+          <div class="contact-actions">
+            <a id="contact-whatsapp" class="button button-primary" href="https://wa.me/254700000000">
+              Chat on WhatsApp
+            </a>
+            <a class="button button-light" href="tel:+254700000000">Call the Shop</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong class="footer-brand">Mtaani Fresh</strong>
+          <p class="footer-copy">Fresh snacks and daily groceries for the neighbourhood.</p>
+        </div>
+        <div class="footer-links">
+          <a href="#home">Home</a>
+          <a href="#shop">Shop</a>
+          <a href="#categories">Categories</a>
+          <a href="#about">About</a>
+          <a href="#contact">Contact</a>
+          <a href="admin-login.html">Admin</a>
+        </div>
+        <p class="footer-legal">&copy; 2026 Mtaani Fresh Kiosk. All rights reserved.</p>
+      </div>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Supabase JS v2 loaded from CDN (no npm needed) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

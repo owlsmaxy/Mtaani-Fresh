@@ -1,0 +1,23 @@
+# Environment variables & local secrets
+.env
+.env.*
+!.env.example
+
+# Local Supabase config overrides (never commit private credentials)
+js/config.local.js
+
+# Dependencies & build output
+node_modules/
+dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor & OS files
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+# Keep database files out of GitHub for now
+supabase/

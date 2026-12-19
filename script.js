@@ -1,0 +1,932 @@
+"use strict";
+
+// ---------- Settings: change these for a different shop ----------
+const PHONE = "254700000000"; // WhatsApp number, country code first, no + or spaces
+const SHOP_NAME = "Mtaani Fresh";
+const OPEN_HOUR = 6; // 6:00 am
+const CLOSE_HOUR = 20; // 8:00 pm
+const CLOSED_DAY = "Sun";
+const TIME_ZONE = "Africa/Nairobi";
+const STORAGE_KEY = "mtaani-fresh-order";
+
+// ---------- Categories (matches planned Supabase categories) ----------
+const CATEGORIES = [
+  { name: "Breakfast", icon: "🍳", description: "Morning favourites" },
+  { name: "Bakery", icon: "🍞", description: "Freshly baked daily" },
+  { name: "Dairy Products", icon: "🥛", description: "Milk and essentials" },
+  { name: "Snacks", icon: "🍩", description: "Warm bites & treats" },
+  { name: "Drinks", icon: "🍵", description: "Hot tea & beverages" },
+  { name: "Groceries", icon: "🛒", description: "Pantry staples" },
+  { name: "Fresh Produce", icon: "🥬", description: "Farm-fresh picks" },
+];
+
+// ---------- Local starter catalog (same shape as future Supabase products table) ----------
+// In Stage 3 this list will be replaced by a live query to Supabase.
+const LOCAL_PRODUCTS = [
+  {
+    id: "mandazi",
+    name: "Mandazi",
+    description: "Soft and freshly fried every morning.",
+    price: 10,
+    category: "Snacks",
+    image_url: "",
+    image_path: "",
+    available: true,
+    stock_quantity: 80,
+    icon: "🍩",
+  },
+  {
+    id: "chapati",
+    name: "Chapati",
+    description: "Warm, soft and nicely layered.",
+    price: 20,
+    category: "Breakfast",
+    image_url: "",
+    image_path: "",
+    available: true,
+    stock_quantity: 60,
+    icon: "🫓",
+  },
+  {
+    id: "fresh-milk",
+    name: "Fresh milk",
+    description: "500 ml packet, chilled and fresh.",
+    price: 60,
+    category: "Dairy Products",
+    image_url: "",
+    image_path: "",
+    available: true,
+    stock_quantity: 35,
+    icon: "🥛",
+  },
+  {
+    id: "bread",
+    name: "Bread",
+    description: "Soft white loaf baked daily.",
+    price: 65,
+    category: "Bakery",
+    image_url: "",
+    image_path: "",
+    available: true,
+    stock_quantity: 25,
+    icon: "🍞",
+  },
+  {
+    id: "eggs",
+    name: "Eggs",
+    description: "Farm fresh eggs, sold per egg.",
+    price: 15,
+    category: "Breakfast",
+    image_url: "",
+    image_path: "",
+    available: true,
+    stock_quantity: 120,
+    icon: "🥚",
+  },
+  {
+    id: "tea",
+    name: "Tea",
+    description: "Spiced chai served hot and fresh.",
+    price: 20,
+    category: "Drinks",
+    image_url: "",
+    image_path: "",
+    available: true,
+    stock_quantity: 50,
+    icon: "🍵",
+  },
+];
+
+// ---------- Page elements ----------
+const categoryGrid = document.getElementById("category-grid");
+const categoryFilters = document.getElementById("category-filters");
+const productGrid = document.getElementById("product-grid");
+const noResults = document.getElementById("no-results");
+const resultsCount = document.getElementById("results-count");
+const searchInput = document.getElementById("search-input");
+const clearSearchBtn = document.getElementById("clear-search");
+const resetFiltersBtn = document.getElementById("reset-filters");
+
+const orderList = document.getElementById("order-list");
+const cartSummary = document.getElementById("cart-summary");
+const orderItemCount = document.getElementById("order-item-count");
+const orderSubtotal = document.getElementById("order-subtotal");
+const orderTotal = document.getElementById("order-total");
+const emptyMessage = document.getElementById("empty-message");
+const whatsappLink = document.getElementById("whatsapp-link");
+const contactLink = document.getElementById("contact-whatsapp");
+const clearButton = document.getElementById("clear-order");
+const statusBadge = document.getElementById("open-status");
+const cartBadges = document.querySelectorAll("[data-cart-count]");
+
+const navToggle = document.getElementById("nav-toggle");
+const navMenu = document.getElementById("nav-menu");
+const toastEl = document.getElementById("toast");
+
+// Announcement banner & online checkout (connected to Supabase when configured)
+const announcementBanner = document.getElementById("announcement-banner");
+const announcementText = document.getElementById("announcement-text");
+const checkoutForm = document.getElementById("checkout-form");
+const customerNameInput = document.getElementById("customer-name");
+const customerPhoneInput = document.getElementById("customer-phone");
+const deliveryAddressInput = document.getElementById("delivery-address");
+const paymentMethodInput = document.getElementById("payment-method");
+const placeOrderBtn = document.getElementById("place-order-btn");
+const checkoutFeedback = document.getElementById("checkout-feedback");
+
+const supabaseClient =
+  typeof window !== "undefined" && typeof window.createMtaaniSupabaseClient === "function"
+    ? window.createMtaaniSupabaseClient()
+    : null;
+const DELIVERY_FEE =
+  typeof window !== "undefined" &&
+  window.MTAANI_CONFIG &&
+  Number.isFinite(Number(window.MTAANI_CONFIG.deliveryFeeKsh))
+    ? Number(window.MTAANI_CONFIG.deliveryFeeKsh)
+    : 100;
+
+// ---------- App state ----------
+let products = LOCAL_PRODUCTS.slice();
+let activeCategory = "All";
+let searchQuery = "";
+let toastTimer = null;
+
+// Cart stores Map<productId, quantity>. Prices always come from the active catalog.
+const order = loadOrder();
+
+// ---------- Formatting and helpers ----------
+function formatKsh(amount) {
+  return `KSh ${Number(amount).toLocaleString("en-KE")}`;
+}
+
+function getProductById(id) {
+  return products.find((product) => product.id === id) || null;
+}
+
+function getProductByName(name) {
+  const lower = String(name).trim().toLowerCase();
+  return products.find((product) => product.name.toLowerCase() === lower) || null;
+}
+
+function getSafeImageUrl(url) {
+  if (typeof url !== "string" || !url.trim()) {
+    return "";
+  }
+  const trimmed = url.trim();
+  if (trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../")) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
+  } catch (error) {
+    return "";
+  }
+}
+
+function showToast(message) {
+  if (!toastEl) {
+    return;
+  }
+  toastEl.textContent = message;
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.hidden = true;
+  }, 2200);
+}
+
+// ---------- Cart persistence (backward compatible with legacy name-keyed format) ----------
+function loadOrder() {
+  const saved = new Map();
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    if (!raw || typeof raw !== "object") {
+      return saved;
+    }
+
+    for (const [key, value] of Object.entries(raw)) {
+      // New format: { "<productId>": quantity }
+      if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+        if (getProductById(key)) {
+          saved.set(key, value);
+        }
+        continue;
+      }
+
+      // Legacy format: { "<productName>": { price, qty } }
+      if (value && typeof value === "object" && Number.isInteger(value.qty) && value.qty > 0) {
+        const matched = getProductById(key) || getProductByName(key);
+        if (matched) {
+          saved.set(matched.id, (saved.get(matched.id) || 0) + value.qty);
+        }
+      }
+    }
+  } catch (error) {
+    // Storage blocked or data damaged: start with an empty cart.
+  }
+  return saved;
+}
+
+function saveOrder() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(order)));
+  } catch (error) {
+    // Storage blocked: the cart still works for this session.
+  }
+}
+
+function getCartMetrics() {
+  let totalItems = 0;
+  let subtotal = 0;
+
+  for (const [id, qty] of order) {
+    const product = getProductById(id);
+    if (!product || !product.available) {
+      continue;
+    }
+    totalItems += qty;
+    subtotal += Number(product.price) * qty;
+  }
+
+  const hasAddress = deliveryAddressInput && deliveryAddressInput.value.trim().length > 0;
+  const deliveryFee = totalItems > 0 && hasAddress ? DELIVERY_FEE : 0;
+
+  return { totalItems, subtotal, deliveryFee, total: subtotal + deliveryFee };
+}
+
+function showCheckoutFeedback(message, type) {
+  if (!checkoutFeedback) {
+    return;
+  }
+  checkoutFeedback.textContent = message;
+  checkoutFeedback.className = `checkout-feedback ${type === "success" ? "is-success" : "is-error"}`;
+  checkoutFeedback.hidden = false;
+}
+
+function clearCheckoutFeedback() {
+  if (!checkoutFeedback) {
+    return;
+  }
+  checkoutFeedback.textContent = "";
+  checkoutFeedback.hidden = true;
+}
+
+function buildMessage() {
+  const { subtotal } = getCartMetrics();
+  const lines = [`Hello ${SHOP_NAME}, I would like to order:`];
+  for (const [id, qty] of order) {
+    const product = getProductById(id);
+    if (!product || !product.available) {
+      continue;
+    }
+    lines.push(`- ${qty} x ${product.name} (${formatKsh(product.price * qty)})`);
+  }
+  lines.push(`Subtotal: ${formatKsh(subtotal)}`);
+  lines.push("Delivery fee to be confirmed.");
+  return lines.join("\n");
+}
+
+// ---------- Changing the cart ----------
+function addItem(productId) {
+  const product = getProductById(productId);
+  if (!product || !product.available) {
+    return;
+  }
+  order.set(productId, (order.get(productId) || 0) + 1);
+  saveOrder();
+  renderCart();
+  showToast(`${product.name} added to cart`);
+}
+
+function changeQuantity(productId, change) {
+  const current = order.get(productId);
+  if (!current) {
+    return;
+  }
+  const next = current + change;
+  if (next <= 0) {
+    order.delete(productId);
+  } else {
+    order.set(productId, next);
+  }
+  saveOrder();
+  renderCart();
+}
+
+function removeItem(productId) {
+  const product = getProductById(productId);
+  order.delete(productId);
+  saveOrder();
+  renderCart();
+  if (product) {
+    showToast(`${product.name} removed from cart`);
+  }
+}
+
+function clearOrder() {
+  if (order.size === 0) {
+    return;
+  }
+  order.clear();
+  saveOrder();
+  renderCart();
+  showToast("Cart cleared");
+}
+
+// ---------- Rendering categories and filters ----------
+function countProductsInCategory(categoryName) {
+  return products.filter((product) => product.category === categoryName).length;
+}
+
+function renderCategories() {
+  categoryGrid.replaceChildren();
+
+  for (const category of CATEGORIES) {
+    const count = countProductsInCategory(category.name);
+    const isComingSoon = count === 0;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "category-card";
+    button.classList.toggle("is-active", !isComingSoon && activeCategory === category.name);
+    button.classList.toggle("is-coming-soon", isComingSoon);
+    button.dataset.category = category.name;
+    button.setAttribute("role", "listitem");
+
+    if (isComingSoon) {
+      button.disabled = true;
+      button.setAttribute("aria-disabled", "true");
+      button.title = `${category.name} products coming soon`;
+    }
+
+    const icon = document.createElement("span");
+    icon.className = "category-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = category.icon;
+
+    const meta = document.createElement("div");
+    meta.className = "category-meta";
+
+    const title = document.createElement("strong");
+    title.textContent = category.name;
+
+    const sub = document.createElement("span");
+    sub.textContent = isComingSoon ? "Coming soon" : `${count} ${count === 1 ? "item" : "items"}`;
+
+    meta.append(title, sub);
+    button.append(icon, meta);
+    categoryGrid.append(button);
+  }
+}
+
+function renderFilterPills() {
+  categoryFilters.replaceChildren();
+  const names = ["All", ...CATEGORIES.map((category) => category.name)];
+
+  for (const name of names) {
+    const count = name === "All" ? products.length : countProductsInCategory(name);
+    const isComingSoon = name !== "All" && count === 0;
+    const isActive = !isComingSoon && activeCategory === name;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "filter-pill";
+    button.classList.toggle("is-active", isActive);
+    button.classList.toggle("is-coming-soon", isComingSoon);
+    button.dataset.category = name;
+    button.setAttribute("aria-pressed", String(isActive));
+    button.textContent = name;
+
+    if (isComingSoon) {
+      button.disabled = true;
+      button.setAttribute("aria-disabled", "true");
+      button.title = `${name} products coming soon`;
+    }
+
+    categoryFilters.append(button);
+  }
+}
+
+// ---------- Rendering products ----------
+function getFilteredProducts() {
+  const query = searchQuery.trim().toLowerCase();
+
+  return products.filter((product) => {
+    const matchesCategory = activeCategory === "All" || product.category === activeCategory;
+    if (!matchesCategory) {
+      return false;
+    }
+    if (!query) {
+      return true;
+    }
+    return (
+      product.name.toLowerCase().includes(query) ||
+      product.description.toLowerCase().includes(query) ||
+      product.category.toLowerCase().includes(query)
+    );
+  });
+}
+
+function createImagePlaceholder(product) {
+  const placeholder = document.createElement("div");
+  placeholder.className = "card-placeholder";
+
+  const icon = document.createElement("div");
+  icon.className = "card-icon";
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = product.icon || "🛒";
+
+  const label = document.createElement("span");
+  label.className = "card-placeholder-label";
+  label.textContent = "Photo coming soon";
+
+  placeholder.append(icon, label);
+  return placeholder;
+}
+
+function createProductCard(product) {
+  const article = document.createElement("article");
+  article.className = "card";
+
+  // Media section (ready for real uploaded product photos; clean fallback otherwise)
+  const media = document.createElement("div");
+  media.className = "card-media";
+
+  const badge = document.createElement("span");
+  badge.className = `stock-badge ${product.available ? "in-stock" : "out-of-stock"}`;
+  badge.textContent = product.available ? "In Stock" : "Out of Stock";
+
+  const safeUrl = getSafeImageUrl(product.image_url);
+  if (safeUrl) {
+    const img = document.createElement("img");
+    img.src = safeUrl;
+    img.alt = product.name;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.addEventListener("error", () => {
+      media.classList.remove("has-photo");
+      media.replaceChildren(createImagePlaceholder(product), badge);
+    });
+    media.classList.add("has-photo");
+    media.append(img);
+  } else {
+    media.append(createImagePlaceholder(product));
+  }
+
+  media.append(badge);
+
+  // Body section
+  const body = document.createElement("div");
+  body.className = "card-body";
+
+  const category = document.createElement("span");
+  category.className = "card-category";
+  category.textContent = product.category;
+
+  const title = document.createElement("h3");
+  title.textContent = product.name;
+
+  const desc = document.createElement("p");
+  desc.className = "card-desc";
+  desc.textContent = product.description;
+
+  const footer = document.createElement("div");
+  footer.className = "card-footer";
+
+  const price = document.createElement("p");
+  price.className = "price";
+  price.textContent = formatKsh(product.price);
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "add-btn";
+  button.dataset.productId = product.id;
+  button.disabled = !product.available;
+  button.textContent = product.available ? "Add to Cart" : "Unavailable";
+
+  footer.append(price, button);
+  body.append(category, title, desc, footer);
+  article.append(media, body);
+  return article;
+}
+
+function renderProducts() {
+  const filtered = getFilteredProducts();
+  productGrid.replaceChildren();
+
+  for (const product of filtered) {
+    productGrid.append(createProductCard(product));
+  }
+
+  const hasResults = filtered.length > 0;
+  productGrid.hidden = !hasResults;
+  noResults.hidden = hasResults;
+
+  const label = activeCategory === "All" ? "all categories" : activeCategory;
+  resultsCount.textContent = `Showing ${filtered.length} ${filtered.length === 1 ? "product" : "products"} in ${label}`;
+}
+
+function selectCategory(categoryName, shouldScroll) {
+  if (categoryName !== "All" && countProductsInCategory(categoryName) === 0) {
+    return;
+  }
+
+  activeCategory = categoryName;
+  renderCategories();
+  renderFilterPills();
+  renderProducts();
+
+  if (shouldScroll) {
+    document.getElementById("shop").scrollIntoView({ behavior: "smooth" });
+  }
+}
+
+// ---------- Rendering cart ----------
+function makeQuantityButton(label, action, productId, productName) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "qty-btn";
+  button.dataset.action = action;
+  button.dataset.productId = productId;
+  button.textContent = label === "+" ? "+" : "\u2212";
+  button.setAttribute("aria-label", `${action === "plus" ? "Add one" : "Remove one"} ${productName}`);
+  return button;
+}
+
+function renderCart() {
+  orderList.replaceChildren();
+
+  let renderedCount = 0;
+  for (const [id, qty] of order) {
+    const product = getProductById(id);
+    if (!product) {
+      continue;
+    }
+
+    renderedCount += 1;
+
+    const row = document.createElement("li");
+    row.className = "order-item";
+
+    const info = document.createElement("div");
+    info.className = "order-item-info";
+
+    const name = document.createElement("strong");
+    name.textContent = product.name;
+
+    const unit = document.createElement("span");
+    unit.className = "order-item-unit";
+    unit.textContent = `${formatKsh(product.price)} each`;
+
+    info.append(name, unit);
+
+    const controls = document.createElement("div");
+    controls.className = "order-item-controls";
+
+    const linePrice = document.createElement("span");
+    linePrice.className = "line-price";
+    linePrice.textContent = formatKsh(product.price * qty);
+
+    const qtyBox = document.createElement("div");
+    qtyBox.className = "qty-controls";
+
+    const qtyValue = document.createElement("span");
+    qtyValue.className = "qty-value";
+    qtyValue.textContent = String(qty);
+
+    qtyBox.append(
+      makeQuantityButton("-", "minus", product.id, product.name),
+      qtyValue,
+      makeQuantityButton("+", "plus", product.id, product.name),
+    );
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "remove-btn";
+    removeBtn.dataset.action = "remove";
+    removeBtn.dataset.productId = product.id;
+    removeBtn.setAttribute("aria-label", `Remove ${product.name} from cart`);
+    removeBtn.textContent = "Remove";
+
+    controls.append(qtyBox, linePrice, removeBtn);
+    row.append(info, controls);
+    orderList.append(row);
+  }
+
+  const { totalItems, subtotal, deliveryFee, total } = getCartMetrics();
+  const isEmpty = renderedCount === 0;
+
+  emptyMessage.hidden = !isEmpty;
+  orderList.hidden = isEmpty;
+  cartSummary.hidden = isEmpty;
+  clearButton.disabled = isEmpty;
+  if (placeOrderBtn) {
+    placeOrderBtn.disabled = isEmpty;
+  }
+
+  orderItemCount.textContent = String(totalItems);
+  orderSubtotal.textContent = formatKsh(subtotal);
+  orderTotal.textContent = formatKsh(total);
+
+  // Update delivery row message when online checkout address is filled
+  const deliveryRowValue = cartSummary.querySelector(".summary-note span:last-child");
+  if (deliveryRowValue) {
+    deliveryRowValue.textContent = deliveryFee > 0 ? formatKsh(deliveryFee) : "KSh 0 (Pickup)";
+  }
+
+  for (const badge of cartBadges) {
+    badge.textContent = String(totalItems);
+  }
+
+  if (isEmpty) {
+    whatsappLink.href = "#cart";
+    whatsappLink.classList.add("disabled");
+    whatsappLink.setAttribute("aria-disabled", "true");
+  } else {
+    whatsappLink.href = `https://wa.me/${PHONE}?text=${encodeURIComponent(buildMessage())}`;
+    whatsappLink.classList.remove("disabled");
+    whatsappLink.removeAttribute("aria-disabled");
+  }
+}
+
+// ---------- Open or closed badge ----------
+function updateOpenStatus() {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TIME_ZONE,
+    weekday: "short",
+    hour: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const day = parts.find((part) => part.type === "weekday").value;
+  const hour = Number(parts.find((part) => part.type === "hour").value);
+
+  const isOpen = day !== CLOSED_DAY && hour >= OPEN_HOUR && hour < CLOSE_HOUR;
+  statusBadge.textContent = isOpen ? "We are open now" : "We are closed right now";
+  statusBadge.classList.toggle("open", isOpen);
+  statusBadge.classList.toggle("closed", !isOpen);
+}
+
+// ---------- Events ----------
+categoryGrid.addEventListener("click", (event) => {
+  const card = event.target.closest("button[data-category]");
+  if (!card || card.disabled) {
+    return;
+  }
+  selectCategory(card.dataset.category, true);
+});
+
+categoryFilters.addEventListener("click", (event) => {
+  const pill = event.target.closest("button[data-category]");
+  if (!pill || pill.disabled) {
+    return;
+  }
+  selectCategory(pill.dataset.category, false);
+});
+
+productGrid.addEventListener("click", (event) => {
+  const button = event.target.closest("button.add-btn[data-product-id]");
+  if (!button || button.disabled) {
+    return;
+  }
+  addItem(button.dataset.productId);
+  button.textContent = "Added \u2713";
+  button.classList.add("is-added");
+  setTimeout(() => {
+    button.textContent = "Add to Cart";
+    button.classList.remove("is-added");
+  }, 850);
+});
+
+searchInput.addEventListener("input", () => {
+  searchQuery = searchInput.value;
+  clearSearchBtn.hidden = searchQuery.length === 0;
+  renderProducts();
+});
+
+clearSearchBtn.addEventListener("click", () => {
+  searchQuery = "";
+  searchInput.value = "";
+  clearSearchBtn.hidden = true;
+  searchInput.focus();
+  renderProducts();
+});
+
+resetFiltersBtn.addEventListener("click", () => {
+  searchQuery = "";
+  searchInput.value = "";
+  clearSearchBtn.hidden = true;
+  selectCategory("All", false);
+});
+
+orderList.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-action][data-product-id]");
+  if (!button) {
+    return;
+  }
+  const { action, productId } = button.dataset;
+  if (action === "plus") {
+    changeQuantity(productId, 1);
+  } else if (action === "minus") {
+    changeQuantity(productId, -1);
+  } else if (action === "remove") {
+    removeItem(productId);
+  }
+});
+
+clearButton.addEventListener("click", clearOrder);
+
+if (navToggle && navMenu) {
+  navToggle.addEventListener("click", () => {
+    const isOpen = navMenu.classList.toggle("is-open");
+    navToggle.setAttribute("aria-expanded", String(isOpen));
+  });
+
+  navMenu.addEventListener("click", (event) => {
+    if (event.target.closest("a")) {
+      navMenu.classList.remove("is-open");
+      navToggle.setAttribute("aria-expanded", "false");
+    }
+  });
+}
+
+// ---------- Supabase integration (live products, announcements, orders) ----------
+async function loadAnnouncementFromSupabase() {
+  if (!supabaseClient || !announcementBanner || !announcementText) {
+    return;
+  }
+  try {
+    const { data, error } = await supabaseClient
+      .from("announcements")
+      .select("message")
+      .eq("active", true)
+      .order("updated_at", { ascending: false })
+      .limit(1);
+
+    if (error || !data || data.length === 0) {
+      announcementBanner.hidden = true;
+      return;
+    }
+
+    announcementText.textContent = data[0].message;
+    announcementBanner.hidden = false;
+  } catch (error) {
+    // Keep banner hidden if Supabase is unreachable
+  }
+}
+
+async function loadProductsFromSupabase() {
+  if (!supabaseClient) {
+    return;
+  }
+  try {
+    const { data, error } = await supabaseClient
+      .from("products")
+      .select("id, name, description, price, category, image_url, image_path, available, stock_quantity, icon")
+      .eq("available", true)
+      .order("created_at", { ascending: true });
+
+    if (error || !Array.isArray(data)) {
+      return;
+    }
+
+    // Remap any previously saved cart items by name when switching from local IDs to UUIDs
+    const oldProducts = products;
+    products = data.map((row) => ({
+      ...row,
+      price: Number(row.price),
+    }));
+
+    const remapped = new Map();
+    for (const [oldKey, qty] of order) {
+      if (getProductById(oldKey)) {
+        remapped.set(oldKey, (remapped.get(oldKey) || 0) + qty);
+      } else {
+        const prev = oldProducts.find((p) => p.id === oldKey);
+        const byName = prev ? getProductByName(prev.name) : null;
+        if (byName) {
+          remapped.set(byName.id, (remapped.get(byName.id) || 0) + qty);
+        }
+      }
+    }
+    order.clear();
+    for (const [id, qty] of remapped) {
+      order.set(id, qty);
+    }
+    saveOrder();
+
+    if (activeCategory !== "All" && countProductsInCategory(activeCategory) === 0) {
+      activeCategory = "All";
+    }
+
+    renderCategories();
+    renderFilterPills();
+    renderProducts();
+    renderCart();
+  } catch (error) {
+    // Keep local starter catalog visible if network request fails
+  }
+}
+
+async function handleCheckoutSubmit(event) {
+  event.preventDefault();
+  clearCheckoutFeedback();
+
+  if (order.size === 0) {
+    showCheckoutFeedback("Your cart is empty. Add products before placing an order.", "error");
+    return;
+  }
+
+  const customerName = customerNameInput.value.trim();
+  const customerPhone = customerPhoneInput.value.trim();
+  const deliveryAddress = deliveryAddressInput.value.trim();
+  const paymentMethod = paymentMethodInput.value;
+
+  if (customerName.length < 2) {
+    showCheckoutFeedback("Please enter your full name.", "error");
+    return;
+  }
+  if (customerPhone.length < 7) {
+    showCheckoutFeedback("Please enter a valid phone number.", "error");
+    return;
+  }
+
+  if (!supabaseClient) {
+    showCheckoutFeedback(
+      "Online order saving is not connected yet. Add your Supabase keys in config.js or tap Send order on WhatsApp above.",
+      "error"
+    );
+    return;
+  }
+
+  const items = [];
+  for (const [productId, qty] of order) {
+    const product = getProductById(productId);
+    if (product && product.available) {
+      items.push({ product_id: productId, qty });
+    }
+  }
+
+  if (items.length === 0) {
+    showCheckoutFeedback("No available items in your cart.", "error");
+    return;
+  }
+
+  placeOrderBtn.disabled = true;
+  placeOrderBtn.textContent = "Placing order...";
+
+  try {
+    const { data, error } = await supabaseClient.rpc("create_order", {
+      p_customer_name: customerName,
+      p_customer_phone: customerPhone,
+      p_delivery_address: deliveryAddress,
+      p_items: items,
+      p_payment_method: paymentMethod,
+    });
+
+    if (error) {
+      showCheckoutFeedback(error.message || "Could not place order. Please try again.", "error");
+      return;
+    }
+
+    const shortId = data && data.id ? String(data.id).slice(0, 8).toUpperCase() : "NEW";
+    const verifiedTotal = data && data.total !== undefined ? formatKsh(data.total) : "";
+    const paymentNote =
+      paymentMethod === "M-Pesa"
+        ? " Payment status: pending (M-Pesa confirmation will be arranged with the shop)."
+        : " Payment: Pay on Delivery.";
+
+    order.clear();
+    saveOrder();
+    checkoutForm.reset();
+    renderCart();
+
+    showCheckoutFeedback(
+      `Order #${shortId} received! Verified total: ${verifiedTotal}.${paymentNote}`,
+      "success"
+    );
+    showToast("Order saved successfully");
+  } catch (err) {
+    showCheckoutFeedback("Network error. Please try again or order via WhatsApp.", "error");
+  } finally {
+    placeOrderBtn.disabled = order.size === 0;
+    placeOrderBtn.textContent = "Confirm & Place Order";
+  }
+}
+
+if (deliveryAddressInput) {
+  deliveryAddressInput.addEventListener("input", renderCart);
+}
+
+if (checkoutForm) {
+  checkoutForm.addEventListener("submit", handleCheckoutSubmit);
+}
+
+// ---------- Start ----------
+contactLink.href = `https://wa.me/${PHONE}`;
+renderCategories();
+renderFilterPills();
+renderProducts();
+renderCart();
+updateOpenStatus();
+setInterval(updateOpenStatus, 60000);
+loadAnnouncementFromSupabase();
+loadProductsFromSupabase();
