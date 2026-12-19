@@ -1,7 +1,7 @@
 "use strict";
 
 // ---------- Settings: change these for a different shop ----------
-const PHONE = "254736344356"; // WhatsApp number, country code first, no + or spaces
+const PHONE = String(window.MTAANI_CONFIG?.whatsappNumber || "254736344356").replace(/\D/g, ""); // Country code first
 const SHOP_NAME = "Mtaani Fresh";
 const OPEN_HOUR = 6; // 6:00 am
 const CLOSE_HOUR = 20; // 8:00 pm
@@ -336,46 +336,55 @@ function clearOrder() {
 
 // ---------- Rendering categories and filters ----------
 function countProductsInCategory(categoryName) {
-  return products.filter((product) => product.category === categoryName).length;
+  return products.filter((product) => categoryMatches(product, categoryName)).length;
+}
+
+function categoryMatches(product, categoryName) {
+  if (categoryName === "All") return true;
+  const category = String(product.category || "").toLowerCase();
+  if (categoryName === "Staples") return ["staples", "groceries", "breakfast"].includes(category);
+  return category === String(categoryName).toLowerCase();
 }
 
 function renderCategories() {
   categoryGrid.replaceChildren();
-
-  for (const category of CATEGORIES) {
-    const count = countProductsInCategory(category.name);
-    const isComingSoon = count === 0;
+  const categoryTiles = [
+    ["Dairy Products", "Dairy Products", "photo-1550583724-b2692b85b150"],
+    ["Bakery", "Bakery", "photo-1509440159596-0249088772ff"],
+    ["Snacks", "Snacks", "photo-1621939514649-280e2aa1f3d5"],
+    ["Staples", "Staples", "photo-1574323347407-f5e1ad6d020b"],
+    ["Fresh Produce", "Fresh Produce", "photo-1540420773420-3366772f4999"],
+    ["More Items", "All", "photo-1542838132-92c53300491e"],
+  ];
+  for (const [label, categoryName, photo] of categoryTiles) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "category-card";
-    button.classList.toggle("is-active", !isComingSoon && activeCategory === category.name);
-    button.classList.toggle("is-coming-soon", isComingSoon);
-    button.dataset.category = category.name;
+    button.classList.toggle("is-active", activeCategory === categoryName);
+    button.dataset.category = categoryName;
     button.setAttribute("role", "listitem");
-
-    if (isComingSoon) {
-      button.disabled = true;
-      button.setAttribute("aria-disabled", "true");
-      button.title = `${category.name} products coming soon`;
-    }
-
-    const icon = document.createElement("span");
-    icon.className = "category-icon";
-    icon.setAttribute("aria-hidden", "true");
-    icon.textContent = category.icon;
-
+    const image = document.createElement("img");
+    image.src = `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=480&q=80`;
+    image.alt = "";
+    image.loading = "lazy";
     const meta = document.createElement("div");
     meta.className = "category-meta";
-
     const title = document.createElement("strong");
-    title.textContent = category.name;
-
-    const sub = document.createElement("span");
-    sub.textContent = isComingSoon ? "Coming soon" : `${count} ${count === 1 ? "item" : "items"}`;
-
-    meta.append(title, sub);
-    button.append(icon, meta);
+    title.textContent = label;
+    meta.append(title);
+    button.append(image, meta);
     categoryGrid.append(button);
+  }
+  const menu = document.getElementById("nav-category-menu");
+  if (menu) {
+    menu.replaceChildren();
+    for (const [label, categoryName] of categoryTiles) {
+      const link = document.createElement("a");
+      link.href = "#shop";
+      link.textContent = label;
+      link.dataset.category = categoryName;
+      menu.append(link);
+    }
   }
 }
 
@@ -411,7 +420,7 @@ function getFilteredProducts() {
   const query = searchQuery.trim().toLowerCase();
 
   return products.filter((product) => {
-    const matchesCategory = activeCategory === "All" || product.category === activeCategory;
+    const matchesCategory = categoryMatches(product, activeCategory);
     if (!matchesCategory) {
       return false;
     }
@@ -511,7 +520,7 @@ function createProductCard(product) {
   button.className = "add-btn";
   button.dataset.productId = product.id;
   button.disabled = !product.available;
-  button.textContent = product.available ? "Add to Cart" : "Unavailable";
+  button.textContent = product.available ? "▣  Add to Cart" : "Out of Stock";
 
   footer.append(price, button);
   body.append(desc, footer);
@@ -533,6 +542,36 @@ function renderProducts() {
 
   const label = activeCategory === "All" ? "all categories" : activeCategory;
   resultsCount.textContent = `Showing ${filtered.length} ${filtered.length === 1 ? "product" : "products"} in ${label}`;
+}
+
+function renderFeaturedProducts() {
+  const grid = document.getElementById("featured-grid");
+  if (!grid) return;
+  grid.replaceChildren(...products.slice(0, 5).map(createProductCard));
+}
+
+function startHeroSlider() {
+  const panel = document.querySelector(".hero-panel");
+  const dots = [...document.querySelectorAll(".hero-dots button")];
+  if (!panel || dots.length < 2) return;
+  const photos = [
+    "photo-1608198093002-ad4e005484df",
+    "photo-1550583724-b2692b85b150",
+    "photo-1542838132-92c53300491e",
+  ];
+  let active = 0;
+  let timer;
+  const show = (index) => {
+    active = index;
+    panel.style.backgroundImage = `linear-gradient(0deg,#163b27aa,transparent 70%),url('https://images.unsplash.com/${photos[active]}?auto=format&fit=crop&w=900&q=85')`;
+    dots.forEach((dot, dotIndex) => dot.classList.toggle("is-active", dotIndex === active));
+  };
+  const play = () => { clearInterval(timer); timer = setInterval(() => show((active + 1) % photos.length), 5000); };
+  dots.forEach((dot, index) => dot.addEventListener("click", () => { show(index); play(); }));
+  panel.addEventListener("mouseenter", () => clearInterval(timer));
+  panel.addEventListener("mouseleave", play);
+  show(0);
+  play();
 }
 
 function selectCategory(categoryName, shouldScroll) {
@@ -684,6 +723,17 @@ categoryGrid.addEventListener("click", (event) => {
   selectCategory(card.dataset.category, true);
 });
 
+document.getElementById("nav-category-menu")?.addEventListener("click", (event) => {
+  const link = event.target.closest("a[data-category]");
+  if (!link) return;
+  selectCategory(link.dataset.category, true);
+});
+
+document.getElementById("featured-grid")?.addEventListener("click", (event) => {
+  const button = event.target.closest("button.add-btn[data-product-id]");
+  if (button && !button.disabled) addItem(button.dataset.productId);
+});
+
 categoryFilters.addEventListener("click", (event) => {
   const pill = event.target.closest("button[data-category]");
   if (!pill || pill.disabled) {
@@ -710,6 +760,14 @@ searchInput.addEventListener("input", () => {
   searchQuery = searchInput.value;
   clearSearchBtn.hidden = searchQuery.length === 0;
   renderProducts();
+});
+
+document.querySelectorAll("[data-search-mirror]").forEach((input) => {
+  input.addEventListener("input", () => {
+    searchInput.value = input.value;
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    if (input !== searchInput) document.getElementById("shop").scrollIntoView({ behavior: "smooth" });
+  });
 });
 
 clearSearchBtn.addEventListener("click", () => {
@@ -777,6 +835,8 @@ async function loadAnnouncementFromSupabase() {
     }
 
     announcementText.textContent = data[0].message;
+    const offerMessage = document.getElementById("offer-message");
+    if (offerMessage) offerMessage.textContent = data[0].message;
     announcementBanner.hidden = false;
   } catch (error) {
     // Keep banner hidden if Supabase is unreachable
@@ -793,7 +853,6 @@ async function loadProductsFromSupabase() {
       .select(
         "id, name, description, price, category, image_url, image_path, package_size, available, stock_quantity, icon"
       )
-      .eq("available", true)
       .order("created_at", { ascending: true });
 
     // Graceful retry if package_size migration hasn't been run yet
@@ -806,7 +865,6 @@ async function loadProductsFromSupabase() {
         .select(
           "id, name, description, price, category, image_url, image_path, available, stock_quantity, icon"
         )
-        .eq("available", true)
         .order("created_at", { ascending: true });
     }
 
@@ -852,6 +910,7 @@ async function loadProductsFromSupabase() {
     renderCategories();
     renderFilterPills();
     renderProducts();
+    renderFeaturedProducts();
     renderCart();
   } catch (error) {
     console.error("Network error while loading products:", error);
@@ -954,10 +1013,14 @@ if (checkoutForm) {
 
 // ---------- Start ----------
 contactLink.href = `https://wa.me/${PHONE}`;
+const configuredPhone = window.MTAANI_CONFIG?.whatsappNumber || PHONE;
+document.getElementById("top-whatsapp")?.setAttribute("href", `https://wa.me/${configuredPhone}`);
 renderCategories();
 renderFilterPills();
 renderProducts();
+renderFeaturedProducts();
 renderCart();
+startHeroSlider();
 updateOpenStatus();
 setInterval(updateOpenStatus, 60000);
 loadAnnouncementFromSupabase();
