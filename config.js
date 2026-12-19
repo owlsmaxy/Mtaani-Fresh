@@ -15,7 +15,7 @@ window.MTAANI_CONFIG = {
   supabaseAnonKey: "YOUR_SUPABASE_ANON_KEY",
   storageBucket: "product-images",
   deliveryFeeKsh: 100,
-  whatsappNumber: "254700000000",
+  whatsappNumber: "254736344356",
 };
 
 // Shared helper: returns a Supabase client only when real keys are filled in.

@@ -1,7 +1,7 @@
 "use strict";
 
 // ---------- Settings: change these for a different shop ----------
-const PHONE = "254700000000"; // WhatsApp number, country code first, no + or spaces
+const PHONE = "254736344356"; // WhatsApp number, country code first, no + or spaces
 const SHOP_NAME = "Mtaani Fresh";
 const OPEN_HOUR = 6; // 6:00 am
 const CLOSE_HOUR = 20; // 8:00 pm
