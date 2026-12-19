@@ -800,6 +800,13 @@ input {
     color: var(--navy);
 }
 
+.card-size {
+    margin-bottom: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--green-dark);
+}
+
 .card-desc {
     flex: 1;
     margin-bottom: 14px;

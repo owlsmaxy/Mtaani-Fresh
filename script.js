@@ -419,9 +419,10 @@ function getFilteredProducts() {
       return true;
     }
     return (
-      product.name.toLowerCase().includes(query) ||
-      product.description.toLowerCase().includes(query) ||
-      product.category.toLowerCase().includes(query)
+      String(product.name || "").toLowerCase().includes(query) ||
+      String(product.description || "").toLowerCase().includes(query) ||
+      String(product.category || "").toLowerCase().includes(query) ||
+      String(product.package_size || "").toLowerCase().includes(query)
     );
   });
 }
@@ -485,6 +486,15 @@ function createProductCard(product) {
   const title = document.createElement("h3");
   title.textContent = product.name;
 
+  body.append(category, title);
+
+  if (product.package_size) {
+    const size = document.createElement("p");
+    size.className = "card-size";
+    size.textContent = product.package_size;
+    body.append(size);
+  }
+
   const desc = document.createElement("p");
   desc.className = "card-desc";
   desc.textContent = product.description;
@@ -504,7 +514,7 @@ function createProductCard(product) {
   button.textContent = product.available ? "Add to Cart" : "Unavailable";
 
   footer.append(price, button);
-  body.append(category, title, desc, footer);
+  body.append(desc, footer);
   article.append(media, body);
   return article;
 }
@@ -778,23 +788,45 @@ async function loadProductsFromSupabase() {
     return;
   }
   try {
-    const { data, error } = await supabaseClient
+    let response = await supabaseClient
       .from("products")
-      .select("id, name, description, price, category, image_url, image_path, available, stock_quantity, icon")
+      .select(
+        "id, name, description, price, category, image_url, image_path, package_size, available, stock_quantity, icon"
+      )
       .eq("available", true)
       .order("created_at", { ascending: true });
 
-    if (error || !Array.isArray(data)) {
+    // Graceful retry if package_size migration hasn't been run yet
+    if (
+      response.error &&
+      String(response.error.message || "").toLowerCase().includes("package_size")
+    ) {
+      response = await supabaseClient
+        .from("products")
+        .select(
+          "id, name, description, price, category, image_url, image_path, available, stock_quantity, icon"
+        )
+        .eq("available", true)
+        .order("created_at", { ascending: true });
+    }
+
+    if (response.error) {
+      console.error("Failed to load products from Supabase:", response.error.message);
       return;
     }
 
-    // Remap any previously saved cart items by name when switching from local IDs to UUIDs
+    if (!Array.isArray(response.data)) {
+      return;
+    }
+
     const oldProducts = products;
-    products = data.map((row) => ({
+    products = response.data.map((row) => ({
       ...row,
       price: Number(row.price),
+      package_size: row.package_size || "",
     }));
 
+    // Remap any previously saved cart items by name when switching from local IDs to UUIDs
     const remapped = new Map();
     for (const [oldKey, qty] of order) {
       if (getProductById(oldKey)) {
@@ -822,7 +854,7 @@ async function loadProductsFromSupabase() {
     renderProducts();
     renderCart();
   } catch (error) {
-    // Keep local starter catalog visible if network request fails
+    console.error("Network error while loading products:", error);
   }
 }
 

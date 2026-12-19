@@ -62,11 +62,11 @@
               <strong id="stat-total-products" class="stat-value">0</strong>
             </article>
             <article class="stat-card">
-              <span class="stat-label">In Stock</span>
+              <span class="stat-label">Published</span>
               <strong id="stat-in-stock" class="stat-value stat-green">0</strong>
             </article>
             <article class="stat-card">
-              <span class="stat-label">Out of Stock</span>
+              <span class="stat-label">Unpublished</span>
               <strong id="stat-out-of-stock" class="stat-value stat-red">0</strong>
             </article>
             <article class="stat-card">
@@ -81,129 +81,84 @@
           <section id="tab-products" class="tab-panel">
             <div class="panel-header">
               <div>
-                <h1>Products</h1>
-                <p class="panel-sub">Add, edit, upload photos, or toggle availability.</p>
-              </div>
-              <button id="refresh-products" class="btn btn-secondary btn-sm" type="button">
-                Refresh
-              </button>
-            </div>
-
-            <div class="two-col">
-              <article class="card">
-                <h2 id="product-form-title">Add New Product</h2>
-                <form id="product-form" class="form-stack" novalidate>
-                  <input id="product-id" type="hidden" />
-
-                  <div class="field">
-                    <label for="product-image">Product photo (JPEG, PNG, or WebP, max 2 MB)</label>
-                    <div id="image-preview-box" class="image-preview-box">
-                      <img id="image-preview" alt="Selected product preview" hidden />
-                      <span id="image-preview-placeholder" class="muted-small">
-                        No photo selected yet
-                      </span>
-                    </div>
-                    <input
-                      id="product-image"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                    />
-                    <button
-                      id="remove-image-btn"
-                      class="btn btn-text btn-sm"
-                      type="button"
-                      hidden
-                    >
-                      Remove selected photo
-                    </button>
-                  </div>
-
-                  <div class="field">
-                    <label for="product-name">Product name *</label>
-                    <input
-                      id="product-name"
-                      type="text"
-                      maxlength="120"
-                      placeholder="e.g. Fresh Mandazi"
-                      required
-                    />
-                  </div>
-
-                  <div class="field-row">
-                    <div class="field">
-                      <label for="product-price">Price (KSh) *</label>
-                      <input
-                        id="product-price"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder="e.g. 10"
-                        required
-                      />
-                    </div>
-
-                    <div class="field">
-                      <label for="product-stock">Stock qty</label>
-                      <input
-                        id="product-stock"
-                        type="number"
-                        min="0"
-                        step="1"
-                        value="0"
-                      />
-                    </div>
-                  </div>
-
-                  <div class="field">
-                    <label for="product-category">Category *</label>
-                    <select id="product-category" required>
-                      <option value="Breakfast">Breakfast</option>
-                      <option value="Bakery">Bakery</option>
-                      <option value="Dairy Products">Dairy Products</option>
-                      <option value="Snacks">Snacks</option>
-                      <option value="Drinks">Drinks</option>
-                      <option value="Groceries">Groceries</option>
-                      <option value="Fresh Produce">Fresh Produce</option>
-                    </select>
-                  </div>
-
-                  <div class="field">
-                    <label for="product-description">Description</label>
-                    <textarea
-                      id="product-description"
-                      rows="3"
-                      maxlength="500"
-                      placeholder="Short description shown on the shop card"
-                    ></textarea>
-                  </div>
-
-                  <label class="toggle-row" for="product-available">
-                    <input id="product-available" type="checkbox" checked />
-                    <span>Available (in stock &amp; visible on shop)</span>
-                  </label>
-
-                  <div class="form-actions">
-                    <button id="save-product-btn" class="btn btn-primary" type="submit">
-                      Save Product
-                    </button>
-                    <button id="cancel-edit-btn" class="btn btn-light" type="button" hidden>
-                      Cancel Edit
-                    </button>
-                  </div>
-                </form>
-              </article>
-
-              <article class="card">
-                <div class="card-title-row">
-                  <h2>Current Catalog</h2>
-                  <span id="product-count-label" class="muted-small">0 products</span>
-                </div>
-                <div id="products-list" class="product-admin-list"></div>
-                <p id="products-empty" class="empty-msg" hidden>
-                  No products yet. Use the form to add your first item.
+                <h1>Manage Products</h1>
+                <p class="panel-sub">
+                  Add, search, edit, upload photos, publish or unpublish, and remove shop items.
                 </p>
-              </article>
+              </div>
+              <div class="panel-header-actions">
+                <button id="refresh-products" class="btn btn-secondary btn-sm" type="button">
+                  Refresh
+                </button>
+                <button id="add-product-btn" class="btn btn-primary" type="button">
+                  + Add New Product
+                </button>
+              </div>
             </div>
+
+            <article class="card toolbar-card">
+              <div class="products-toolbar">
+                <div class="search-field">
+                  <label class="sr-only" for="admin-product-search">Search products</label>
+                  <input
+                    id="admin-product-search"
+                    type="search"
+                    placeholder="Search by name, description, category or size..."
+                    autocomplete="off"
+                  />
+                  <button
+                    id="admin-clear-search"
+                    class="search-clear-btn"
+                    type="button"
+                    aria-label="Clear search"
+                    hidden
+                  >
+                    &times;
+                  </button>
+                </div>
+
+                <div class="toolbar-selects">
+                  <label class="sr-only" for="admin-category-filter">Filter by category</label>
+                  <select id="admin-category-filter">
+                    <option value="All">All Categories</option>
+                    <option value="Breakfast">Breakfast</option>
+                    <option value="Bakery">Bakery</option>
+                    <option value="Dairy Products">Dairy Products</option>
+                    <option value="Snacks">Snacks</option>
+                    <option value="Drinks">Drinks</option>
+                    <option value="Groceries">Groceries</option>
+                    <option value="Fresh Produce">Fresh Produce</option>
+                  </select>
+
+                  <label class="sr-only" for="admin-status-filter">Filter by status</label>
+                  <select id="admin-status-filter">
+                    <option value="All">All Statuses</option>
+                    <option value="Published">Published</option>
+                    <option value="Unpublished">Unpublished</option>
+                  </select>
+                </div>
+              </div>
+              <div class="toolbar-meta">
+                <span id="product-count-label" class="muted-small">0 products</span>
+                <button
+                  id="admin-reset-filters"
+                  class="btn btn-link-green btn-sm"
+                  type="button"
+                  hidden
+                >
+                  Clear filters
+                </button>
+              </div>
+            </article>
+
+            <article class="card products-catalog-card">
+              <div id="products-list" class="product-admin-grid"></div>
+              <div id="products-empty" class="empty-msg" hidden>
+                <p id="products-empty-text">
+                  No products found. Click "+ Add New Product" to add your first item.
+                </p>
+              </div>
+            </article>
           </section>
 
           <!-- ORDERS TAB -->
@@ -309,6 +264,137 @@
             </div>
           </section>
         </main>
+      </div>
+    </div>
+
+    <!-- Add / Edit Product Modal -->
+    <div id="product-modal" class="modal-backdrop" hidden>
+      <div
+        class="modal-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="product-form-title"
+      >
+        <div class="modal-header">
+          <div>
+            <h2 id="product-form-title">Add New Product</h2>
+            <p class="muted-small">Fill in the product details and upload a photo.</p>
+          </div>
+          <button
+            id="close-product-modal"
+            class="modal-close-btn"
+            type="button"
+            aria-label="Close product form"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div id="product-form-alert" class="alert alert-error" role="alert" hidden></div>
+
+        <form id="product-form" class="form-stack modal-body" novalidate>
+          <input id="product-id" type="hidden" />
+
+          <div class="field">
+            <label for="product-image">Product photo (JPEG, PNG, or WebP, max 2 MB)</label>
+            <div id="image-preview-box" class="image-preview-box">
+              <img id="image-preview" alt="Selected product preview" hidden />
+              <span id="image-preview-placeholder" class="muted-small">
+                No photo selected yet
+              </span>
+            </div>
+            <input
+              id="product-image"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+            />
+            <button id="remove-image-btn" class="btn btn-text btn-sm" type="button" hidden>
+              Remove photo
+            </button>
+          </div>
+
+          <div class="field">
+            <label for="product-name">Product name *</label>
+            <input
+              id="product-name"
+              type="text"
+              maxlength="120"
+              placeholder="e.g. Fresh Mandazi"
+              required
+            />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="product-price">Price (KSh) *</label>
+              <input
+                id="product-price"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="e.g. 60"
+                required
+              />
+            </div>
+
+            <div class="field">
+              <label for="product-size">Package size</label>
+              <input
+                id="product-size"
+                type="text"
+                maxlength="60"
+                placeholder="e.g. 500 ml, 400 g, 1 pc"
+              />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="product-category">Category *</label>
+              <select id="product-category" required>
+                <option value="Breakfast">Breakfast</option>
+                <option value="Bakery">Bakery</option>
+                <option value="Dairy Products">Dairy Products</option>
+                <option value="Snacks">Snacks</option>
+                <option value="Drinks">Drinks</option>
+                <option value="Groceries">Groceries</option>
+                <option value="Fresh Produce">Fresh Produce</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="product-stock">Stock quantity</label>
+              <input id="product-stock" type="number" min="0" step="1" value="0" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="product-description">Description</label>
+            <textarea
+              id="product-description"
+              rows="3"
+              maxlength="500"
+              placeholder="Short description shown to customers"
+            ></textarea>
+          </div>
+
+          <label class="toggle-row" for="product-available">
+            <input id="product-available" type="checkbox" checked />
+            <div>
+              <span class="toggle-title">Published on shop</span>
+              <span class="toggle-desc">
+                Uncheck to hide this product from customers (save as unpublished draft).
+              </span>
+            </div>
+          </label>
+
+          <div class="modal-footer">
+            <button id="cancel-edit-btn" class="btn btn-light" type="button">Cancel</button>
+            <button id="save-product-btn" class="btn btn-primary" type="submit">
+              Save Product
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 
