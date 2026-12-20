@@ -38,8 +38,8 @@ Do not run this optional file if you do not want sample products in the shop.
 - Cascading foreign keys so deleting a product removes its groups and options.
 - Foreign-key indexes, case-insensitive unique names, and a unique index that
   prevents two defaults in one group. Deferred database checks require exactly
-  one default at the end of a transaction. The admin must save a group and its
-  options together in one transaction (the admin phase will handle this).
+  one default at the end of a transaction. The admin saves groups and options
+  together in one transaction using the helper RPC described below.
 - RLS: shoppers can read groups for published products and active options;
   admins can read/manage all option rows.
 - A replacement `public.create_order` RPC. It accepts each item as
@@ -50,14 +50,21 @@ Do not run this optional file if you do not want sample products in the shop.
   computes the delivery fee, decrements tracked option stock, and stores
   readable option-name snapshots in `orders.items`.
 
+## Admin options editor database helper
+
+After `schema_options.sql`, run `supabase/save_product_options.sql` once in
+Supabase SQL Editor. The admin uses this authenticated, admin-checked RPC to
+save a product's groups and options in one transaction. That is required
+because the database checks each group's default option at transaction end.
+The function runs as the caller and relies on the existing option-table RLS
+policies.
+
 Existing orders remain unchanged. Their saved totals and item JSON are not
 recalculated when a product or option is later edited.
 
-## After running this phase
+## Phase status
 
-No storefront or admin UI change is included yet. The new RPC expects the
-option-aware item payload described above, while the current storefront still
-sends the old product-and-quantity payload. That remains compatible for
-products without options; option products become orderable in the later shop
-phase. The migration was prepared locally only: it has **not** been run against
-your Supabase project, because I do not have access to it.
+`schema_options.sql` provides the option tables and server-verified order
+function. `save_product_options.sql` provides the admin's atomic save RPC.
+Run these files in Supabase SQL Editor in the order above before using the
+live options editor.

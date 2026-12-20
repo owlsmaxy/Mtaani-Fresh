@@ -388,6 +388,16 @@
             </div>
           </label>
 
+          <section class="option-editor" aria-labelledby="option-editor-title">
+            <div class="option-editor-heading">
+              <div><h3 id="option-editor-title">Product options</h3>
+                <p class="muted-small">Add groups such as Size or Flavour. Each group needs one default.</p></div>
+              <button id="add-option-group" class="btn btn-secondary btn-sm" type="button">Add group</button>
+            </div>
+            <div id="option-groups-editor" class="option-groups-editor"></div>
+            <div id="option-price-preview" class="option-price-preview" aria-live="polite"></div>
+          </section>
+
           <div class="modal-footer">
             <button id="cancel-edit-btn" class="btn btn-light" type="button">Cancel</button>
             <button id="save-product-btn" class="btn btn-primary" type="submit">

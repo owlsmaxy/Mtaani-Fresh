@@ -71,6 +71,9 @@ const productStockInput = document.getElementById("product-stock");
 const productCategoryInput = document.getElementById("product-category");
 const productDescInput = document.getElementById("product-description");
 const productAvailableInput = document.getElementById("product-available");
+const addOptionGroupBtn = document.getElementById("add-option-group");
+const optionGroupsEditor = document.getElementById("option-groups-editor");
+const optionPricePreview = document.getElementById("option-price-preview");
 const saveProductBtn = document.getElementById("save-product-btn");
 const cancelEditBtn = document.getElementById("cancel-edit-btn");
 const refreshProductsBtn = document.getElementById("refresh-products");
@@ -110,6 +113,7 @@ let selectedFile = null;
 let previewObjectUrl = null;
 let clearExistingImage = false;
 let toastTimer = null;
+let optionGroupSerial = 0;
 
 // ---------- Helpers ----------
 function formatKsh(amount) {
@@ -367,10 +371,12 @@ function resetProductForm() {
 
 function startAddProduct() {
   resetProductForm();
+  optionGroupsEditor.replaceChildren();
+  renderOptionPricePreview();
   openProductModal();
 }
 
-function startEditProduct(product) {
+async function startEditProduct(product) {
   editingProduct = product;
   selectedFile = null;
   clearExistingImage = false;
@@ -393,7 +399,196 @@ function startEditProduct(product) {
 
   productFormTitle.textContent = `Edit: ${product.name}`;
   saveProductBtn.textContent = "Update Product";
+  optionGroupsEditor.replaceChildren();
+  try {
+    const { data, error } = await client
+      .from("product_option_groups")
+      .select("id, name, required, sort_order, product_options(id, name, extra_price, stock_qty, is_default, sort_order)")
+      .eq("product_id", product.id)
+      .order("sort_order", { ascending: true });
+    if (error) throw error;
+    for (const group of data || []) addOptionGroupEditor({
+      name: group.name,
+      required: group.required,
+      options: (group.product_options || []).sort((a, b) => a.sort_order - b.sort_order),
+    });
+  } catch (error) {
+    showProductFormError(`Could not load product options: ${error.message}`);
+  }
+  renderOptionPricePreview();
   openProductModal();
+}
+
+function addOptionRow(rows, option = {}, groupIndex = 0) {
+  const row = document.createElement("div");
+  row.className = "option-row";
+
+  const defaultInput = document.createElement("input");
+  defaultInput.className = "option-default";
+  defaultInput.type = "radio";
+  defaultInput.name = `option-default-${groupIndex}`;
+  defaultInput.setAttribute("aria-label", "Default option");
+  defaultInput.title = "Make this the default choice";
+  defaultInput.checked = Boolean(option.is_default);
+
+  const nameField = document.createElement("div");
+  nameField.className = "field";
+  const nameLabel = document.createElement("label");
+  nameLabel.textContent = "Option name";
+  const nameInput = document.createElement("input");
+  nameInput.className = "option-name";
+  nameInput.maxLength = 100;
+  nameInput.placeholder = "e.g. 1 litre";
+  nameInput.value = option.name || "";
+  nameField.append(nameLabel, nameInput);
+
+  const priceField = document.createElement("div");
+  priceField.className = "field";
+  const priceLabel = document.createElement("label");
+  priceLabel.textContent = "Extra price (KSh)";
+  const priceInput = document.createElement("input");
+  priceInput.className = "option-extra-price";
+  priceInput.type = "number";
+  priceInput.min = "0";
+  priceInput.step = "1";
+  priceInput.value = String(option.extra_price || 0);
+  priceField.append(priceLabel, priceInput);
+
+  const stockField = document.createElement("div");
+  stockField.className = "field stock-field";
+  const stockLabel = document.createElement("label");
+  stockLabel.textContent = "Stock (blank = unlimited)";
+  const stockInput = document.createElement("input");
+  stockInput.className = "option-stock";
+  stockInput.type = "number";
+  stockInput.min = "0";
+  stockInput.step = "1";
+  stockInput.placeholder = "Unlimited";
+  stockInput.value = option.stock_qty === null || option.stock_qty === undefined ? "" : String(option.stock_qty);
+  stockField.append(stockLabel, stockInput);
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "option-remove";
+  remove.dataset.action = "remove-option";
+  remove.setAttribute("aria-label", "Remove option");
+  remove.textContent = "×";
+
+  row.append(defaultInput, nameField, priceField, stockField, remove);
+  rows.append(row);
+  if (!rows.querySelector(".option-default:checked")) defaultInput.checked = true;
+}
+
+function addOptionGroupEditor(group = {}) {
+  const groupIndex = optionGroupSerial++;
+  const card = document.createElement("section");
+  card.className = "option-group-editor";
+  card.dataset.groupIndex = String(groupIndex);
+
+  const head = document.createElement("div");
+  head.className = "option-group-editor-head";
+  const nameField = document.createElement("div");
+  nameField.className = "field";
+  const label = document.createElement("label");
+  label.textContent = "Group name";
+  const nameInput = document.createElement("input");
+  nameInput.className = "option-group-name";
+  nameInput.maxLength = 80;
+  nameInput.placeholder = "e.g. Size";
+  nameInput.value = group.name || "";
+  nameField.append(label, nameInput);
+
+  const requiredLabel = document.createElement("label");
+  requiredLabel.className = "option-group-required";
+  const requiredInput = document.createElement("input");
+  requiredInput.className = "option-group-required-input";
+  requiredInput.type = "checkbox";
+  requiredInput.checked = group.required !== false;
+  requiredLabel.append(requiredInput, document.createTextNode("Required"));
+
+  const removeGroup = document.createElement("button");
+  removeGroup.type = "button";
+  removeGroup.className = "btn btn-light btn-sm";
+  removeGroup.dataset.action = "remove-group";
+  removeGroup.textContent = "Remove group";
+  head.append(nameField, requiredLabel, removeGroup);
+
+  const rows = document.createElement("div");
+  rows.className = "option-rows";
+  for (const option of group.options || []) addOptionRow(rows, option, groupIndex);
+  if (rows.children.length === 0) addOptionRow(rows, { is_default: true }, groupIndex);
+
+  const actions = document.createElement("div");
+  actions.className = "option-group-actions";
+  const defaultHint = document.createElement("span");
+  defaultHint.className = "muted-small";
+  defaultHint.textContent = "◉ marks the default option. One default is required.";
+  const addOption = document.createElement("button");
+  addOption.type = "button";
+  addOption.className = "btn btn-secondary btn-sm";
+  addOption.dataset.action = "add-option";
+  addOption.textContent = "Add option";
+  actions.append(defaultHint, addOption);
+
+  card.append(head, rows, actions);
+  optionGroupsEditor.append(card);
+}
+
+function collectOptionGroups() {
+  return [...optionGroupsEditor.querySelectorAll(".option-group-editor")].map((card) => ({
+    name: card.querySelector(".option-group-name").value.trim(),
+    required: card.querySelector(".option-group-required-input").checked,
+    options: [...card.querySelectorAll(".option-row")].map((row) => ({
+      name: row.querySelector(".option-name").value.trim(),
+      extra_price: Number(row.querySelector(".option-extra-price").value || 0),
+      stock_qty: row.querySelector(".option-stock").value.trim() === "" ? null : Number(row.querySelector(".option-stock").value),
+      is_default: row.querySelector(".option-default").checked,
+    })),
+  }));
+}
+
+function renderOptionPricePreview() {
+  const basePrice = Number(productPriceInput.value);
+  optionPricePreview.replaceChildren();
+  const groups = collectOptionGroups().filter((group) => group.options.some((option) => option.name));
+  const heading = document.createElement("h4");
+  heading.textContent = "Combination price preview";
+  optionPricePreview.append(heading);
+  if (!Number.isFinite(basePrice) || basePrice < 0) {
+    optionPricePreview.append(document.createTextNode("Enter a valid base price to preview totals."));
+    return;
+  }
+  let combinations = [{ labels: [], total: basePrice }];
+  for (const group of groups) {
+    const choices = group.options.filter((option) => option.name).map((option) => ({
+      label: `${group.name || "Group"}: ${option.name}`,
+      extra: Number.isFinite(option.extra_price) ? option.extra_price : 0,
+    }));
+    if (!group.required) choices.unshift({ label: `${group.name || "Group"}: no selection`, extra: 0 });
+    combinations = combinations.flatMap((combo) => choices.map((choice) => ({
+      labels: [...combo.labels, choice.label], total: combo.total + choice.extra,
+    }))).slice(0, 40);
+  }
+  const list = document.createElement("ul");
+  for (const combo of combinations) {
+    const item = document.createElement("li");
+    const defaultChoice = combo.labels.length === 0 ? "Base price" : combo.labels.join(" + ");
+    item.textContent = `${defaultChoice}: ${formatKsh(combo.total)}`;
+    list.append(item);
+  }
+  optionPricePreview.append(list);
+  if (groups.length && groups.reduce((count, group) => count * (group.options.length + (group.required ? 0 : 1)), 1) > 40) {
+    const note = document.createElement("p");
+    note.className = "option-price-preview-note";
+    note.textContent = "Showing the first 40 combinations.";
+    optionPricePreview.append(note);
+  }
+  if (groups.length === 0) {
+    list.replaceChildren();
+    const item = document.createElement("li");
+    item.textContent = `Base price: ${formatKsh(basePrice)}`;
+    list.append(item);
+  }
 }
 
 function renderProducts() {
@@ -521,6 +716,7 @@ async function handleProductSubmit(event) {
   const category = productCategoryInput.value;
   const description = productDescInput.value.trim();
   const available = productAvailableInput.checked;
+  const optionGroups = collectOptionGroups();
 
   if (!name) {
     showProductFormError("Product name is required.");
@@ -533,6 +729,37 @@ async function handleProductSubmit(event) {
   if (!Number.isInteger(stockQty) || stockQty < 0) {
     showProductFormError("Stock quantity must be a whole number (0 or higher).");
     return;
+  }
+  const groupNames = new Set();
+  for (const group of optionGroups) {
+    const normalizedGroupName = group.name.toLowerCase();
+    if (!group.name || groupNames.has(normalizedGroupName)) {
+      showProductFormError("Give every option group a unique name.");
+      return;
+    }
+    groupNames.add(normalizedGroupName);
+    if (group.options.length === 0 || group.options.some((option) => !option.name)) {
+      showProductFormError(`Add a name for each option in “${group.name}”.`);
+      return;
+    }
+    const optionNames = new Set();
+    for (const option of group.options) {
+      const normalizedOptionName = option.name.toLowerCase();
+      if (optionNames.has(normalizedOptionName)) {
+        showProductFormError(`Option names in “${group.name}” must be unique.`);
+        return;
+      }
+      optionNames.add(normalizedOptionName);
+      if (!Number.isInteger(option.extra_price) || option.extra_price < 0 ||
+          (option.stock_qty !== null && (!Number.isInteger(option.stock_qty) || option.stock_qty < 0))) {
+        showProductFormError(`Prices and stock in “${group.name}” must be whole numbers of 0 or more.`);
+        return;
+      }
+    }
+    if (group.options.filter((option) => option.is_default).length !== 1) {
+      showProductFormError(`Choose exactly one default option in “${group.name}”.`);
+      return;
+    }
   }
 
   saveProductBtn.disabled = true;
@@ -565,6 +792,7 @@ async function handleProductSubmit(event) {
       payload.image_path = null;
     }
 
+    let savedProductId = editingProduct?.id || null;
     if (editingProduct) {
       const { error } = await client
         .from("products")
@@ -584,7 +812,7 @@ async function handleProductSubmit(event) {
 
       showToast(`Updated "${name}"`);
     } else {
-      const { error } = await client.from("products").insert(payload);
+      const { data, error } = await client.from("products").insert(payload).select("id").single();
 
       if (error) {
         if (uploadedImage) {
@@ -593,7 +821,17 @@ async function handleProductSubmit(event) {
         throw error;
       }
 
+      savedProductId = data.id;
+
       showToast(`Added "${name}"`);
+    }
+
+    const { error: optionsError } = await client.rpc("save_product_option_groups", {
+      p_product_id: savedProductId,
+      p_groups: optionGroups,
+    });
+    if (optionsError) {
+      throw new Error(`Product saved, but its options were not saved: ${optionsError.message}`);
     }
 
     closeProductModal();
@@ -1017,6 +1255,33 @@ if (adminResetFiltersBtn) {
 }
 
 productForm.addEventListener("submit", handleProductSubmit);
+addOptionGroupBtn.addEventListener("click", () => {
+  addOptionGroupEditor();
+  renderOptionPricePreview();
+});
+optionGroupsEditor.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  const card = button.closest(".option-group-editor");
+  if (button.dataset.action === "remove-group") {
+    card.remove();
+  } else if (button.dataset.action === "add-option") {
+    addOptionRow(card.querySelector(".option-rows"), { is_default: false }, Number(card.dataset.groupIndex));
+  } else if (button.dataset.action === "remove-option") {
+    const rows = button.closest(".option-rows");
+    const wasDefault = button.closest(".option-row").querySelector(".option-default").checked;
+    button.closest(".option-row").remove();
+    if (rows.children.length === 0) {
+      addOptionRow(rows, { is_default: true }, Number(card.dataset.groupIndex));
+    } else if (wasDefault) {
+      rows.querySelector(".option-default").checked = true;
+    }
+  }
+  renderOptionPricePreview();
+});
+optionGroupsEditor.addEventListener("input", renderOptionPricePreview);
+optionGroupsEditor.addEventListener("change", renderOptionPricePreview);
+productPriceInput.addEventListener("input", renderOptionPricePreview);
 cancelEditBtn.addEventListener("click", closeProductModal);
 refreshProductsBtn.addEventListener("click", loadProducts);
 
