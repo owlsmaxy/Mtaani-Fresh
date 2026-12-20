@@ -345,6 +345,18 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <dialog id="options-dialog" class="options-dialog" aria-labelledby="options-title">
+    <form id="options-form" method="dialog" class="options-dialog-card">
+      <div class="options-dialog-heading">
+        <div><p class="eyebrow">Personalise your item</p><h2 id="options-title">Choose options</h2></div>
+        <button id="options-cancel" class="options-close" type="button" aria-label="Close options">×</button>
+      </div>
+      <div id="options-groups" class="options-groups"></div>
+      <div class="options-dialog-footer"><strong>Unit price <span id="options-price">KSh 0</span></strong>
+        <button class="button button-primary" type="submit">Add to cart</button></div>
+    </form>
+  </dialog>
+
   <!-- Supabase JS v2 loaded from CDN (no npm needed) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>

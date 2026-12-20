@@ -133,6 +133,12 @@ const deliveryAddressInput = document.getElementById("delivery-address");
 const paymentMethodInput = document.getElementById("payment-method");
 const placeOrderBtn = document.getElementById("place-order-btn");
 const checkoutFeedback = document.getElementById("checkout-feedback");
+const optionsDialog = document.getElementById("options-dialog");
+const optionsForm = document.getElementById("options-form");
+const optionsTitle = document.getElementById("options-title");
+const optionsGroups = document.getElementById("options-groups");
+const optionsPrice = document.getElementById("options-price");
+let dialogProduct = null;
 
 const supabaseClient =
   typeof window !== "undefined" && typeof window.createMtaaniSupabaseClient === "function"
@@ -151,7 +157,7 @@ let activeCategory = "All";
 let searchQuery = "";
 let toastTimer = null;
 
-// Cart stores Map<productId, quantity>. Prices always come from the active catalog.
+// Cart stores configuration-specific lines. Prices always come from the active catalog.
 const order = loadOrder();
 
 // ---------- Formatting and helpers ----------
@@ -166,6 +172,22 @@ function getProductById(id) {
 function getProductByName(name) {
   const lower = String(name).trim().toLowerCase();
   return products.find((product) => product.name.toLowerCase() === lower) || null;
+}
+
+function cartLineKey(productId, optionIds = []) {
+  return `${productId}::${[...optionIds].sort().join(",")}`;
+}
+
+function getOptionPrice(product, optionIds = []) {
+  return Number(product.price) + (product.optionGroups || []).flatMap((group) => group.options || [])
+    .filter((option) => optionIds.includes(option.id))
+    .reduce((sum, option) => sum + Number(option.extra_price || 0), 0);
+}
+
+function getOptionLabels(product, optionIds = []) {
+  return (product.optionGroups || []).flatMap((group) => group.options || [])
+    .filter((option) => optionIds.includes(option.id))
+    .map((option) => option.name);
 }
 
 function getSafeImageUrl(url) {
@@ -205,11 +227,20 @@ function loadOrder() {
       return saved;
     }
 
+    if (Array.isArray(raw)) {
+      for (const line of raw) {
+        if (!line || typeof line.productId !== "string" || !Number.isInteger(line.qty) || line.qty < 1) continue;
+        const optionIds = Array.isArray(line.optionIds) ? line.optionIds.filter((id) => typeof id === "string") : [];
+        saved.set(cartLineKey(line.productId, optionIds), { productId: line.productId, optionIds, qty: line.qty });
+      }
+      return saved;
+    }
+
     for (const [key, value] of Object.entries(raw)) {
-      // New format: { "<productId>": quantity }
+      // Previous format: { "<productId>": quantity }
       if (typeof value === "number" && Number.isInteger(value) && value > 0) {
         if (getProductById(key)) {
-          saved.set(key, value);
+          saved.set(cartLineKey(key), { productId: key, optionIds: [], qty: value });
         }
         continue;
       }
@@ -218,7 +249,7 @@ function loadOrder() {
       if (value && typeof value === "object" && Number.isInteger(value.qty) && value.qty > 0) {
         const matched = getProductById(key) || getProductByName(key);
         if (matched) {
-          saved.set(matched.id, (saved.get(matched.id) || 0) + value.qty);
+          saved.set(cartLineKey(matched.id), { productId: matched.id, optionIds: [], qty: value.qty });
         }
       }
     }
@@ -230,7 +261,7 @@ function loadOrder() {
 
 function saveOrder() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(order)));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...order.values()]));
   } catch (error) {
     // Storage blocked: the cart still works for this session.
   }
@@ -240,13 +271,14 @@ function getCartMetrics() {
   let totalItems = 0;
   let subtotal = 0;
 
-  for (const [id, qty] of order) {
-    const product = getProductById(id);
+  for (const line of order.values()) {
+    const { productId, optionIds, qty } = line;
+    const product = getProductById(productId);
     if (!product || !product.available) {
       continue;
     }
     totalItems += qty;
-    subtotal += Number(product.price) * qty;
+    subtotal += getOptionPrice(product, optionIds) * qty;
   }
 
   const hasAddress = deliveryAddressInput && deliveryAddressInput.value.trim().length > 0;
@@ -275,12 +307,14 @@ function clearCheckoutFeedback() {
 function buildMessage() {
   const { subtotal } = getCartMetrics();
   const lines = [`Hello ${SHOP_NAME}, I would like to order:`];
-  for (const [id, qty] of order) {
-    const product = getProductById(id);
+  for (const line of order.values()) {
+    const { productId, optionIds, qty } = line;
+    const product = getProductById(productId);
     if (!product || !product.available) {
       continue;
     }
-    lines.push(`- ${qty} x ${product.name} (${formatKsh(product.price * qty)})`);
+    const labels = getOptionLabels(product, optionIds);
+    lines.push(`- ${qty} x ${product.name}${labels.length ? ` (${labels.join(", ")})` : ""} — ${formatKsh(getOptionPrice(product, optionIds) * qty)}`);
   }
   lines.push(`Subtotal: ${formatKsh(subtotal)}`);
   lines.push("Delivery fee to be confirmed.");
@@ -288,41 +322,103 @@ function buildMessage() {
 }
 
 // ---------- Changing the cart ----------
-function addItem(productId) {
+function addItem(productId, optionIds = []) {
   const product = getProductById(productId);
   if (!product || !product.available) {
     return;
   }
-  order.set(productId, (order.get(productId) || 0) + 1);
+  const key = cartLineKey(productId, optionIds);
+  const line = order.get(key) || { productId, optionIds: [...optionIds], qty: 0 };
+  line.qty += 1;
+  order.set(key, line);
   saveOrder();
   renderCart();
   showToast(`${product.name} added to cart`);
 }
 
-function changeQuantity(productId, change) {
-  const current = order.get(productId);
+function handleAddButton(productId) {
+  const product = getProductById(productId);
+  if (!product) return;
+  if (product.optionGroups?.length) openOptionsDialog(product);
+  else addItem(productId);
+}
+
+function changeQuantity(key, change) {
+  const line = order.get(key);
+  const current = line?.qty;
   if (!current) {
     return;
   }
   const next = current + change;
   if (next <= 0) {
-    order.delete(productId);
+    order.delete(key);
   } else {
-    order.set(productId, next);
+    line.qty = next;
+    order.set(key, line);
   }
   saveOrder();
   renderCart();
 }
 
-function removeItem(productId) {
-  const product = getProductById(productId);
-  order.delete(productId);
+function removeItem(key) {
+  const product = getProductById(order.get(key)?.productId);
+  order.delete(key);
   saveOrder();
   renderCart();
   if (product) {
     showToast(`${product.name} removed from cart`);
   }
 }
+
+function openOptionsDialog(product) {
+  dialogProduct = product;
+  optionsTitle.textContent = `Choose ${product.name}`;
+  optionsGroups.replaceChildren();
+  for (const group of product.optionGroups || []) {
+    const fieldset = document.createElement("fieldset");
+    fieldset.className = "option-group";
+    const legend = document.createElement("legend");
+    legend.textContent = `${group.name}${group.required ? " *" : " (optional)"}`;
+    fieldset.append(legend);
+    for (const option of group.options || []) {
+      const label = document.createElement("label");
+      label.className = "option-choice";
+      const input = document.createElement("input");
+      input.type = group.required ? "radio" : "checkbox";
+      input.name = `option-group-${group.id}`;
+      input.value = option.id;
+      input.dataset.extraPrice = String(option.extra_price || 0);
+      input.checked = Boolean(option.is_default);
+      input.required = Boolean(group.required);
+      const text = document.createElement("span");
+      text.textContent = `${option.name} (+${formatKsh(option.extra_price || 0)})`;
+      label.append(input, text);
+      fieldset.append(label);
+    }
+    optionsGroups.append(fieldset);
+  }
+  updateDialogPrice();
+  optionsDialog.showModal();
+}
+
+function updateDialogPrice() {
+  if (!dialogProduct) return;
+  const extra = [...optionsGroups.querySelectorAll("input:checked")]
+    .reduce((sum, input) => sum + Number(input.dataset.extraPrice || 0), 0);
+  optionsPrice.textContent = formatKsh(Number(dialogProduct.price) + extra);
+}
+
+optionsGroups.addEventListener("change", updateDialogPrice);
+optionsForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!dialogProduct) return;
+  const selected = [...optionsGroups.querySelectorAll("input:checked")].map((input) => input.value);
+  if ((dialogProduct.optionGroups || []).some((group) => group.required &&
+      optionsGroups.querySelectorAll(`input[name="option-group-${CSS.escape(group.id)}"]:checked`).length !== 1)) return;
+  addItem(dialogProduct.id, selected);
+  optionsDialog.close();
+});
+document.getElementById("options-cancel").addEventListener("click", () => optionsDialog.close());
 
 function clearOrder() {
   if (order.size === 0) {
@@ -520,7 +616,7 @@ function createProductCard(product) {
   button.className = "add-btn";
   button.dataset.productId = product.id;
   button.disabled = !product.available;
-  button.textContent = product.available ? "▣  Add to Cart" : "Out of Stock";
+  button.textContent = product.available ? (product.optionGroups?.length ? "Choose options" : "Add to Cart") : "Out of Stock";
 
   footer.append(price, button);
   body.append(desc, footer);
@@ -590,12 +686,12 @@ function selectCategory(categoryName, shouldScroll) {
 }
 
 // ---------- Rendering cart ----------
-function makeQuantityButton(label, action, productId, productName) {
+function makeQuantityButton(label, action, lineKey, productName) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "qty-btn";
   button.dataset.action = action;
-  button.dataset.productId = productId;
+  button.dataset.lineKey = lineKey;
   button.textContent = label === "+" ? "+" : "\u2212";
   button.setAttribute("aria-label", `${action === "plus" ? "Add one" : "Remove one"} ${productName}`);
   return button;
@@ -605,8 +701,9 @@ function renderCart() {
   orderList.replaceChildren();
 
   let renderedCount = 0;
-  for (const [id, qty] of order) {
-    const product = getProductById(id);
+  for (const [lineKey, line] of order) {
+    const { productId, optionIds, qty } = line;
+    const product = getProductById(productId);
     if (!product) {
       continue;
     }
@@ -620,11 +717,12 @@ function renderCart() {
     info.className = "order-item-info";
 
     const name = document.createElement("strong");
-    name.textContent = product.name;
+    const labels = getOptionLabels(product, optionIds);
+    name.textContent = `${product.name}${labels.length ? ` — ${labels.join(", ")}` : ""}`;
 
     const unit = document.createElement("span");
     unit.className = "order-item-unit";
-    unit.textContent = `${formatKsh(product.price)} each`;
+    unit.textContent = `${formatKsh(getOptionPrice(product, optionIds))} each`;
 
     info.append(name, unit);
 
@@ -633,7 +731,7 @@ function renderCart() {
 
     const linePrice = document.createElement("span");
     linePrice.className = "line-price";
-    linePrice.textContent = formatKsh(product.price * qty);
+    linePrice.textContent = formatKsh(getOptionPrice(product, optionIds) * qty);
 
     const qtyBox = document.createElement("div");
     qtyBox.className = "qty-controls";
@@ -643,17 +741,17 @@ function renderCart() {
     qtyValue.textContent = String(qty);
 
     qtyBox.append(
-      makeQuantityButton("-", "minus", product.id, product.name),
+      makeQuantityButton("-", "minus", lineKey, product.name),
       qtyValue,
-      makeQuantityButton("+", "plus", product.id, product.name),
+      makeQuantityButton("+", "plus", lineKey, product.name),
     );
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "remove-btn";
     removeBtn.dataset.action = "remove";
-    removeBtn.dataset.productId = product.id;
-    removeBtn.setAttribute("aria-label", `Remove ${product.name} from cart`);
+    removeBtn.dataset.lineKey = lineKey;
+    removeBtn.setAttribute("aria-label", `Remove ${name.textContent} from cart`);
     removeBtn.textContent = "Remove";
 
     controls.append(qtyBox, linePrice, removeBtn);
@@ -731,7 +829,7 @@ document.getElementById("nav-category-menu")?.addEventListener("click", (event) 
 
 document.getElementById("featured-grid")?.addEventListener("click", (event) => {
   const button = event.target.closest("button.add-btn[data-product-id]");
-  if (button && !button.disabled) addItem(button.dataset.productId);
+  if (button && !button.disabled) handleAddButton(button.dataset.productId);
 });
 
 categoryFilters.addEventListener("click", (event) => {
@@ -747,11 +845,12 @@ productGrid.addEventListener("click", (event) => {
   if (!button || button.disabled) {
     return;
   }
-  addItem(button.dataset.productId);
+  handleAddButton(button.dataset.productId);
   button.textContent = "Added \u2713";
   button.classList.add("is-added");
   setTimeout(() => {
-    button.textContent = "Add to Cart";
+    const product = getProductById(button.dataset.productId);
+    button.textContent = product?.optionGroups?.length ? "Choose options" : "Add to Cart";
     button.classList.remove("is-added");
   }, 850);
 });
@@ -786,17 +885,17 @@ resetFiltersBtn.addEventListener("click", () => {
 });
 
 orderList.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-action][data-product-id]");
+  const button = event.target.closest("button[data-action][data-line-key]");
   if (!button) {
     return;
   }
-  const { action, productId } = button.dataset;
+  const { action, lineKey } = button.dataset;
   if (action === "plus") {
-    changeQuantity(productId, 1);
+    changeQuantity(lineKey, 1);
   } else if (action === "minus") {
-    changeQuantity(productId, -1);
+    changeQuantity(lineKey, -1);
   } else if (action === "remove") {
-    removeItem(productId);
+    removeItem(lineKey);
   }
 });
 
@@ -882,24 +981,42 @@ async function loadProductsFromSupabase() {
       ...row,
       price: Number(row.price),
       package_size: row.package_size || "",
+      optionGroups: [],
     }));
+
+    const productIds = products.map((product) => product.id);
+    if (productIds.length) {
+      const { data: groups, error: groupsError } = await supabaseClient
+        .from("product_option_groups")
+        .select("id, product_id, name, required, sort_order, product_options(id, name, extra_price, is_default, sort_order, active)")
+        .in("product_id", productIds)
+        .order("sort_order", { ascending: true });
+      if (groupsError) console.error("Failed to load product options:", groupsError.message);
+      else for (const group of groups || []) {
+        const product = products.find((item) => item.id === group.product_id);
+        if (!product) continue;
+        product.optionGroups.push({
+          ...group,
+          options: (group.product_options || []).filter((option) => option.active)
+            .sort((a, b) => a.sort_order - b.sort_order),
+        });
+      }
+    }
 
     // Remap any previously saved cart items by name when switching from local IDs to UUIDs
     const remapped = new Map();
-    for (const [oldKey, qty] of order) {
-      if (getProductById(oldKey)) {
-        remapped.set(oldKey, (remapped.get(oldKey) || 0) + qty);
-      } else {
-        const prev = oldProducts.find((p) => p.id === oldKey);
-        const byName = prev ? getProductByName(prev.name) : null;
-        if (byName) {
-          remapped.set(byName.id, (remapped.get(byName.id) || 0) + qty);
-        }
-      }
+    for (const line of order.values()) {
+      const previousProduct = oldProducts.find((p) => p.id === line.productId);
+      const target = getProductById(line.productId) || (previousProduct && getProductByName(previousProduct.name));
+      if (!target) continue;
+      const optionIds = line.optionIds.filter((optionId) => target.optionGroups.some((group) => group.options.some((option) => option.id === optionId)));
+      const key = cartLineKey(target.id, optionIds);
+      const existing = remapped.get(key);
+      remapped.set(key, { productId: target.id, optionIds, qty: (existing?.qty || 0) + line.qty });
     }
     order.clear();
-    for (const [id, qty] of remapped) {
-      order.set(id, qty);
+    for (const [key, line] of remapped) {
+      order.set(key, line);
     }
     saveOrder();
 
@@ -949,10 +1066,11 @@ async function handleCheckoutSubmit(event) {
   }
 
   const items = [];
-  for (const [productId, qty] of order) {
+  for (const line of order.values()) {
+    const { productId, optionIds, qty } = line;
     const product = getProductById(productId);
     if (product && product.available) {
-      items.push({ product_id: productId, qty });
+      items.push({ product_id: productId, option_ids: optionIds, qty });
     }
   }
 
