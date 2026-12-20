@@ -10,6 +10,8 @@ const STORAGE_BUCKET = (window.MTAANI_CONFIG && window.MTAANI_CONFIG.storageBuck
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
 const ORDER_STATUSES = ["New", "Confirmed", "Delivered", "Cancelled"];
+const CSV_ROW_LIMIT = 500;
+const CSV_COLUMNS = ["product_name", "category", "base_price", "group", "option", "extra_price", "stock_qty", "is_default", "id"];
 
 const CATEGORY_ICONS = {
   Breakfast: "🍳",
@@ -81,6 +83,16 @@ const productsList = document.getElementById("products-list");
 const productsEmpty = document.getElementById("products-empty");
 const productsEmptyText = document.getElementById("products-empty-text");
 const productCountLabel = document.getElementById("product-count-label");
+const productsCsvFile = document.getElementById("products-csv-file");
+const exportProductsCsvBtn = document.getElementById("export-products-csv");
+const downloadProductsTemplateBtn = document.getElementById("download-products-template");
+const importProductsCsvBtn = document.getElementById("import-products-csv");
+const csvPreviewStatus = document.getElementById("csv-preview-status");
+const csvPreviewWrap = document.getElementById("csv-preview-wrap");
+const csvPreviewSummaryText = document.getElementById("csv-preview-summary-text");
+const csvPreviewBody = document.getElementById("csv-preview-body");
+const csvReplaceConfirmWrap = document.getElementById("csv-replace-confirm-wrap");
+const csvReplaceConfirm = document.getElementById("csv-replace-confirm");
 
 // Orders
 const orderFilterBar = document.getElementById("order-filter-bar");
@@ -114,6 +126,8 @@ let previewObjectUrl = null;
 let clearExistingImage = false;
 let toastTimer = null;
 let optionGroupSerial = 0;
+let csvImportPreview = [];
+let csvImportProducts = [];
 
 // ---------- Helpers ----------
 function formatKsh(amount) {
@@ -131,6 +145,415 @@ function formatDate(isoString) {
     }).format(new Date(isoString));
   } catch (error) {
     return String(isoString || "");
+  }
+}
+
+function neutralizeCsvFormula(value) {
+  const textValue = value === null || value === undefined ? "" : String(value);
+  return /^[\s\u0000-\u001f]*[=+\-@]/.test(textValue) ? `'${textValue}` : textValue;
+}
+
+function csvCell(value) {
+  const textValue = neutralizeCsvFormula(value);
+  return /[",\r\n]/.test(textValue) ? `"${textValue.replace(/"/g, '""')}"` : textValue;
+}
+
+function downloadCsv(filename, rows) {
+  const text = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function exportProductsCsv() {
+  const { data: groups, error } = await client
+    .from("product_option_groups")
+    .select("product_id, name, sort_order, product_options(name, extra_price, stock_qty, is_default, sort_order)")
+    .order("sort_order", { ascending: true });
+  if (error) {
+    showAlert(`Could not export product options: ${error.message}`);
+    return;
+  }
+  const groupsByProduct = new Map();
+  for (const group of groups || []) {
+    if (!groupsByProduct.has(group.product_id)) groupsByProduct.set(group.product_id, []);
+    groupsByProduct.get(group.product_id).push(group);
+  }
+  const rows = [CSV_COLUMNS];
+  for (const product of products) {
+    const productGroups = groupsByProduct.get(product.id) || [];
+    const productRows = productGroups.flatMap((group) => (group.product_options || []).map((option) => [
+      product.name, product.category, product.price, group.name, option.name,
+      option.extra_price, option.stock_qty ?? "", option.is_default ? "true" : "false", product.id,
+    ]));
+    rows.push(...(productRows.length ? productRows : [[product.name, product.category, product.price, "", "", "", "", "", product.id]]));
+  }
+  downloadCsv("mtaani-fresh-products.csv", rows);
+}
+
+function downloadProductsCsvTemplate() {
+  downloadCsv("mtaani-fresh-products-template.csv", [
+    CSV_COLUMNS,
+    ["EXAMPLE ONLY - Spiced Chai", "Drinks", 50, "Size", "Regular", 0, "", "true", ""],
+    ["EXAMPLE ONLY - Mandazi", "Snacks", 10, "", "", "", "", "", ""],
+  ]);
+}
+
+function parseCsv(text) {
+  const records = [];
+  let record = [];
+  let value = "";
+  let inQuotes = false;
+  let physicalLine = 1;
+  let recordLine = 1;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (inQuotes) {
+      if (char === '"' && text[i + 1] === '"') {
+        value += '"';
+        i += 1;
+      } else if (char === '"') {
+        inQuotes = false;
+      } else {
+        value += char;
+        if (char === "\n") physicalLine += 1;
+      }
+    } else if (char === '"' && value.length === 0) {
+      inQuotes = true;
+    } else if (char === ",") {
+      record.push(value);
+      value = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[i + 1] === "\n") i += 1;
+      record.push(value);
+      records.push({ cells: record, lineNumber: recordLine });
+      record = [];
+      value = "";
+      physicalLine += 1;
+      recordLine = physicalLine;
+    } else {
+      value += char;
+    }
+  }
+  if (inQuotes) throw new Error("The CSV has a quoted value that was not closed.");
+  if (value.length > 0 || record.length > 0) {
+    record.push(value);
+    records.push({ cells: record, lineNumber: recordLine });
+  }
+  return records;
+}
+
+function setCsvStatus(message, show = true) {
+  csvPreviewStatus.textContent = message;
+  csvPreviewStatus.hidden = !show;
+}
+
+function renderCsvPreview() {
+  csvPreviewBody.replaceChildren();
+  let readyRows = 0;
+  let failedRows = 0;
+  let replacementProductCount = 0;
+  const replacementWarnings = [];
+  for (const product of csvImportProducts) {
+    if (product.replacementCount > 0 && product.errors.length === 0) {
+      replacementProductCount += 1;
+      replacementWarnings.push(`${neutralizeCsvFormula(product.name)}: ${product.replacementCount} option${product.replacementCount === 1 ? "" : "s"} will be replaced`);
+    }
+  }
+  csvReplaceConfirmWrap.hidden = replacementProductCount === 0;
+  if (replacementProductCount === 0) csvReplaceConfirm.checked = false;
+  for (const row of csvImportPreview) {
+    const tr = document.createElement("tr");
+    const rowNumber = document.createElement("td");
+    rowNumber.textContent = String(row.rowNumber);
+    const name = document.createElement("td");
+    name.textContent = neutralizeCsvFormula(row.productName || "(unnamed)");
+    const optionText = document.createElement("td");
+    const displayedOption = [row.groupName, row.optionName].filter(Boolean).join(" / ");
+    optionText.textContent = neutralizeCsvFormula(displayedOption);
+    const base = document.createElement("td");
+    base.textContent = neutralizeCsvFormula(Number.isFinite(row.basePrice) ? row.basePrice : "");
+    const extra = document.createElement("td");
+    extra.textContent = neutralizeCsvFormula(Number.isFinite(row.extraPrice) ? row.extraPrice : "");
+    const stock = document.createElement("td");
+    stock.textContent = neutralizeCsvFormula(row.stockQty === null ? "Unlimited" : (Number.isFinite(row.stockQty) ? row.stockQty : ""));
+    const defaultChoice = document.createElement("td");
+    defaultChoice.textContent = row.groupName || row.optionName ? String(row.isDefault) : "";
+    const action = document.createElement("td");
+    action.textContent = row.product?.action || (row.id ? "Update" : "Add");
+    const result = document.createElement("td");
+    if (row.product?.importError) {
+      result.textContent = `Product import failed: ${row.product.importError}`;
+      result.className = "csv-row-error";
+      failedRows += 1;
+    } else if (row.product?.imported) {
+      result.textContent = "Imported";
+      result.className = "csv-row-ok";
+      readyRows += 1;
+    } else if (row.errors.length || row.product?.errors.length) {
+      const messages = [...row.errors];
+      if (row.product?.errors.length) {
+        const rowNumbers = row.product.rows.map((item) => item.rowNumber).join(", ");
+        messages.push(`whole product skipped (CSV rows ${rowNumbers}): ${row.product.errors.join("; ")}`);
+      }
+      result.textContent = messages.join("; ");
+      result.className = "csv-row-error";
+      failedRows += 1;
+    } else {
+      result.textContent = "Ready";
+      result.className = "csv-row-ok";
+      readyRows += 1;
+    }
+    tr.append(rowNumber, name, optionText, base, extra, stock, defaultChoice, action, result);
+    csvPreviewBody.append(tr);
+  }
+  csvPreviewSummaryText.textContent = `${csvImportProducts.filter((product) => product.errors.length === 0 && !product.importError).length} valid product(s); ${failedRows} row(s) with errors; ${csvImportPreview.length} data rows`;
+  csvReplaceConfirmWrap.querySelector("span").textContent = replacementWarnings.length
+    ? `${replacementWarnings.join(". ")}. Check to confirm replacement.`
+    : "I understand that the listed existing options will be replaced.";
+  csvPreviewWrap.hidden = csvImportPreview.length === 0;
+  const canImport = csvImportProducts.some((product) => product.errors.length === 0 && !product.imported && !product.importError);
+  importProductsCsvBtn.disabled = !canImport || (replacementProductCount > 0 && !csvReplaceConfirm.checked);
+}
+
+async function previewProductsCsv(file) {
+  csvImportPreview = [];
+  csvImportProducts = [];
+  csvPreviewBody.replaceChildren();
+  csvPreviewWrap.hidden = true;
+  csvReplaceConfirmWrap.hidden = true;
+  csvReplaceConfirm.checked = false;
+  importProductsCsvBtn.disabled = true;
+  if (!file) {
+    setCsvStatus("Choose a CSV file to preview.");
+    return;
+  }
+  try {
+    const { data: currentCatalog, error: catalogError } = await client
+      .from("products")
+      .select("*");
+    if (catalogError) throw new Error(`Could not refresh catalog for dry run: ${catalogError.message}`);
+    products = currentCatalog || [];
+    const fileText = (await file.text()).replace(/^\uFEFF/, "");
+    if (!fileText.trim()) throw new Error("The selected CSV file is empty.");
+    const records = parseCsv(fileText);
+    if (records.length < 2) throw new Error("The CSV needs a header row and at least one product row.");
+    const headers = records[0].cells.map((header) => header.trim().toLowerCase());
+    const duplicateHeaders = headers.filter((header, index) => headers.indexOf(header) !== index);
+    if (duplicateHeaders.length) throw new Error(`CSV row 1 has duplicate column(s): ${[...new Set(duplicateHeaders)].join(", ")}.`);
+    const requiredHeaders = CSV_COLUMNS.filter((header) => header !== "id");
+    const missingHeaders = requiredHeaders.filter((header) => !headers.includes(header));
+    if (missingHeaders.length) throw new Error(`CSV row 1 is missing required column(s): ${missingHeaders.join(", ")}.`);
+    const unknownHeaders = headers.filter((header) => !CSV_COLUMNS.includes(header));
+    if (unknownHeaders.length) throw new Error(`CSV row 1 has unknown column(s): ${unknownHeaders.join(", ")}. Use the downloaded template columns.`);
+
+    const dataRows = records.slice(1).filter((row) => row.cells.some((cell) => cell.trim() !== ""));
+    if (dataRows.length > CSV_ROW_LIMIT) {
+      setCsvStatus(`This file has ${dataRows.length} data rows. The limit is ${CSV_ROW_LIMIT}; no rows were previewed or imported.`);
+      return;
+    }
+    const categoryByLower = new Map(Object.keys(CATEGORY_ICONS).map((category) => [category.toLowerCase(), category]));
+    csvImportPreview = dataRows.map((record) => {
+      const cells = record.cells;
+      const raw = Object.fromEntries(headers.map((header, column) => [header, String(cells[column] ?? "").trim()]));
+      const errors = [];
+      const id = raw.id || "";
+      const name = raw.product_name || "";
+      const price = raw.base_price === "" ? NaN : Number(raw.base_price);
+      const category = categoryByLower.get((raw.category || "").toLowerCase());
+      const optionName = raw.option || "";
+      const groupName = raw.group || "";
+      const hasOption = groupName !== "" || optionName !== "";
+      const extraPrice = raw.extra_price === "" ? NaN : Number(raw.extra_price);
+      const stockQty = raw.stock_qty === "" ? null : Number(raw.stock_qty);
+      const isDefaultText = (raw.is_default || "").toLowerCase();
+      if (cells.length > headers.length) errors.push(`row has ${cells.length - headers.length} extra column(s)`);
+      if (!name) errors.push("product_name is required");
+      if (name.length > 120) errors.push("product_name exceeds 120 characters");
+      if (!/^\d+$/.test(raw.base_price) || !Number.isSafeInteger(price)) errors.push("base_price must be a whole number 0 or more");
+      if (!category) errors.push("category is unknown or missing");
+      if (id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) errors.push("id is not a valid product UUID");
+      if (hasOption && (!groupName || !optionName)) errors.push("group and option must both be filled for an option row");
+      if (groupName.length > 80) errors.push("group exceeds 80 characters");
+      if (optionName.length > 100) errors.push("option exceeds 100 characters");
+      if (hasOption && (!/^\d+$/.test(raw.extra_price) || !Number.isSafeInteger(extraPrice))) errors.push("extra_price must be a whole number 0 or more");
+      if (hasOption && !["true", "false"].includes(isDefaultText)) errors.push("is_default must be true or false for each option row");
+      if (!hasOption && (raw.extra_price !== "" || raw.stock_qty !== "" || raw.is_default !== "")) errors.push("extra_price, stock_qty, and is_default must be blank when group and option are blank");
+      if (raw.stock_qty !== "" && (!/^\d+$/.test(raw.stock_qty) || !Number.isSafeInteger(stockQty))) errors.push("stock_qty must be blank or a whole number 0 or more");
+      return { rowNumber: record.lineNumber, id, productName: name, groupName, optionName, basePrice: price, category, extraPrice, stockQty, isDefault: isDefaultText === "true", errors, imported: false, importError: "" };
+    });
+
+    const byName = new Map();
+    for (const row of csvImportPreview) {
+      if (!row.productName) continue;
+      const key = row.productName.trim().toLowerCase();
+      if (!byName.has(key)) byName.set(key, []);
+      byName.get(key).push(row);
+    }
+    const existingByName = new Map();
+    for (const product of products) {
+      const key = String(product.name || "").trim().toLowerCase();
+      if (!existingByName.has(key)) existingByName.set(key, []);
+      existingByName.get(key).push(product);
+    }
+    const existingById = new Map(products.map((product) => [String(product.id).toLowerCase(), product]));
+    for (const [key, rows] of byName) {
+      const ids = [...new Set(rows.map((row) => row.id.toLowerCase()).filter(Boolean))];
+      const name = rows[0].productName.trim();
+      const groupRowNumbers = rows.map((row) => row.rowNumber).join(", ");
+      const product = { key, name, rows, id: "", existing: null, groups: [], errors: [], replacementCount: 0, imported: false, importError: "" };
+      for (const row of rows) row.product = product;
+      if (ids.length > 1) product.errors.push(`conflicting ids on CSV rows ${groupRowNumbers}`);
+      if (rows.some((row) => row.errors.length)) product.errors.push(`invalid CSV rows ${rows.filter((row) => row.errors.length).map((row) => row.rowNumber).join(", ")}`);
+      const basePrices = [...new Set(rows.map((row) => row.basePrice).filter(Number.isFinite))];
+      const categories = [...new Set(rows.map((row) => row.category).filter(Boolean))];
+      if (basePrices.length > 1) product.errors.push(`base_price differs across CSV rows ${groupRowNumbers}`);
+      if (categories.length > 1) product.errors.push(`category differs across CSV rows ${groupRowNumbers}`);
+      const explicitId = ids[0] || "";
+      if (explicitId) {
+        product.existing = existingById.get(explicitId) || null;
+        if (!product.existing) product.errors.push(`id on CSV row(s) ${groupRowNumbers} does not match a catalog product`);
+      } else {
+        const matches = existingByName.get(key) || [];
+        if (matches.length > 1) product.errors.push(`product_name matches multiple catalog products (CSV rows ${groupRowNumbers}); include id`);
+        else product.existing = matches[0] || null;
+      }
+      product.id = product.existing?.id || "";
+
+      const noOptionRows = rows.filter((row) => !row.groupName && !row.optionName);
+      const optionRows = rows.filter((row) => row.groupName || row.optionName);
+      if (noOptionRows.length && optionRows.length) product.errors.push(`rows ${noOptionRows.map((row) => row.rowNumber).join(", ")} have no options but rows ${optionRows.map((row) => row.rowNumber).join(", ")} do; one product cannot mix both formats`);
+      if (noOptionRows.length > 1) product.errors.push(`product without options is repeated on CSV rows ${noOptionRows.map((row) => row.rowNumber).join(", ")}`);
+      const groupsByName = new Map();
+      for (const row of optionRows) {
+        const groupKey = row.groupName.trim().toLowerCase();
+        if (!groupsByName.has(groupKey)) groupsByName.set(groupKey, []);
+        groupsByName.get(groupKey).push(row);
+      }
+      for (const groupRows of groupsByName.values()) {
+        const groupName = groupRows[0].groupName.trim();
+        const duplicateOptions = new Map();
+        for (const row of groupRows) {
+          const optionKey = row.optionName.trim().toLowerCase();
+          if (!duplicateOptions.has(optionKey)) duplicateOptions.set(optionKey, []);
+          duplicateOptions.get(optionKey).push(row);
+        }
+        for (const duplicateRows of duplicateOptions.values()) {
+          if (duplicateRows.length > 1) {
+            product.errors.push(`duplicate option name in group “${groupName}” on CSV rows ${duplicateRows.map((row) => row.rowNumber).join(", ")}`);
+          }
+        }
+        const defaultRows = groupRows.filter((row) => row.isDefault);
+        if (defaultRows.length !== 1) {
+          product.errors.push(`group “${groupName}” needs exactly one default; rows ${groupRows.map((row) => row.rowNumber).join(", ")} contain ${defaultRows.length}`);
+        }
+        product.groups.push({
+          name: groupName,
+          required: true,
+          options: groupRows.map((row) => ({ name: row.optionName.trim(), extra_price: row.extraPrice, stock_qty: row.stockQty, is_default: row.isDefault })),
+        });
+      }
+      if (product.existing) product.action = "Update";
+      else product.action = "Add";
+      csvImportProducts.push(product);
+    }
+
+    const duplicateIds = new Map();
+    for (const row of csvImportPreview.filter((item) => item.id)) {
+      const key = row.id.toLowerCase();
+      if (!duplicateIds.has(key)) duplicateIds.set(key, new Set());
+      duplicateIds.get(key).add(row.productName.trim().toLowerCase());
+    }
+    for (const [id, names] of duplicateIds) {
+      if (names.size > 1) {
+        for (const product of csvImportProducts.filter((item) => item.rows.some((row) => row.id.toLowerCase() === id))) {
+          product.errors.push(`id is reused by different product names on CSV rows ${product.rows.map((row) => row.rowNumber).join(", ")}`);
+        }
+      }
+    }
+
+    const existingIds = [...new Set(csvImportProducts.map((product) => product.existing?.id).filter(Boolean))];
+    if (existingIds.length) {
+      const { data: oldGroups, error: optionReadError } = await client
+        .from("product_option_groups")
+        .select("product_id, name, required, product_options(id)")
+        .in("product_id", existingIds);
+      if (optionReadError) throw new Error(`Could not check existing options for replacement: ${optionReadError.message}`);
+      const optionCounts = new Map();
+      const oldRequiredByGroup = new Map();
+      for (const group of oldGroups || []) {
+        optionCounts.set(group.product_id, (optionCounts.get(group.product_id) || 0) + (group.product_options || []).length);
+        oldRequiredByGroup.set(`${group.product_id}:${group.name.trim().toLowerCase()}`, Boolean(group.required));
+      }
+      for (const product of csvImportProducts) {
+        product.replacementCount = optionCounts.get(product.existing?.id) || 0;
+        if (product.existing && product.replacementCount > 0) product.action = "Replace options";
+        for (const group of product.groups) {
+          const key = `${product.existing?.id}:${group.name.trim().toLowerCase()}`;
+          if (oldRequiredByGroup.has(key)) group.required = oldRequiredByGroup.get(key);
+        }
+        product.payload = {
+          id: product.id || undefined,
+          product_name: product.name,
+          category: product.rows[0].category,
+          base_price: product.rows[0].basePrice,
+          icon: CATEGORY_ICONS[product.rows[0].category] || "ðŸ›’",
+        };
+      }
+    } else {
+      for (const product of csvImportProducts) {
+        product.payload = {
+          product_name: product.name,
+          category: product.rows[0].category,
+          base_price: product.rows[0].basePrice,
+          icon: CATEGORY_ICONS[product.rows[0].category] || "ðŸ›’",
+        };
+      }
+    }
+    renderCsvPreview();
+    const invalidProducts = csvImportProducts.filter((product) => product.errors.length).length;
+    setCsvStatus(`Dry run complete: ${csvImportProducts.length - invalidProducts} valid product(s), ${invalidProducts} product(s) skipped for errors. No database changes have been made.`);
+  } catch (error) {
+    setCsvStatus(`Could not preview CSV: ${error.message}`);
+  }
+}
+
+async function importValidCsvRows() {
+  const readyProducts = csvImportProducts.filter((product) => product.errors.length === 0 && !product.imported && !product.importError);
+  if (readyProducts.length === 0 || (csvImportProducts.some((product) => product.replacementCount > 0 && product.errors.length === 0) && !csvReplaceConfirm.checked)) return;
+  importProductsCsvBtn.disabled = true;
+  importProductsCsvBtn.textContent = "Importing...";
+  let nextIndex = 0;
+  const worker = async () => {
+    while (nextIndex < readyProducts.length) {
+      const product = readyProducts[nextIndex++];
+      try {
+        const { error } = await client.rpc("save_product_with_options", {
+          p_product: product.payload,
+          p_groups: product.groups,
+        });
+        if (error) throw error;
+        product.imported = true;
+      } catch (error) {
+        product.importError = error.message || "Database save failed.";
+      }
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(3, readyProducts.length) }, worker));
+    renderCsvPreview();
+    const succeeded = readyProducts.filter((product) => product.imported).length;
+    const failed = readyProducts.length - succeeded;
+    setCsvStatus(`Import complete: ${succeeded} product(s) saved atomically; ${failed} product(s) had database errors. Invalid products were skipped.`);
+    await loadProducts();
+  } finally {
+    importProductsCsvBtn.textContent = "Import valid rows";
+    importProductsCsvBtn.disabled = true;
   }
 }
 
@@ -1284,6 +1707,11 @@ optionGroupsEditor.addEventListener("change", renderOptionPricePreview);
 productPriceInput.addEventListener("input", renderOptionPricePreview);
 cancelEditBtn.addEventListener("click", closeProductModal);
 refreshProductsBtn.addEventListener("click", loadProducts);
+exportProductsCsvBtn.addEventListener("click", exportProductsCsv);
+downloadProductsTemplateBtn.addEventListener("click", downloadProductsCsvTemplate);
+productsCsvFile.addEventListener("change", () => previewProductsCsv(productsCsvFile.files?.[0]));
+importProductsCsvBtn.addEventListener("click", importValidCsvRows);
+csvReplaceConfirm.addEventListener("change", renderCsvPreview);
 
 productsList.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-action][data-id]");

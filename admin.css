@@ -118,6 +118,28 @@ img {
     padding: 16px;
 }
 
+.csv-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.csv-tools-copy h2 { margin: 0 0 3px; color: var(--navy); font-size: 1rem; }
+.csv-tools-copy p, .csv-import-help { color: var(--muted); font-size: .82rem; }
+.csv-tool-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.csv-file-label { display: inline-flex; align-items: center; cursor: pointer; }
+.csv-file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.csv-import-help { margin: 10px 0 12px; }
+.csv-preview-status { margin: 12px 0; padding: 10px 12px; border-radius: 9px; background: var(--warning-tint); color: var(--warning); font-size: .86rem; }
+.csv-replace-confirm { display: flex; align-items: flex-start; gap: 9px; margin: 12px 0; padding: 11px 12px; border: 1px solid #f0c36d; border-radius: 9px; background: #fff9e9; color: #684300; font-size: .84rem; }
+.csv-replace-confirm input { margin-top: 3px; accent-color: var(--green); }
+.csv-preview-wrap { display: grid; gap: 10px; margin: 12px 0 16px; }
+.csv-preview-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; color: var(--muted); font-size: .8rem; }
+.csv-preview-summary strong { color: var(--navy); }
+.csv-preview-scroll { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+.csv-preview-table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.csv-preview-table th, .csv-preview-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.csv-preview-table th { position: sticky; top: 0; background: #f1f5f1; color: var(--navy); }
+.csv-row-error { color: var(--danger); }
+.csv-row-ok { color: var(--green-dark); }
+.csv-row-skipped { color: var(--warning); }
+@media (max-width: 760px) { .csv-tools { align-items: flex-start; flex-direction: column; } .csv-tool-actions { justify-content: flex-start; } }
+
 .products-toolbar {
     display: grid;
     gap: 10px;

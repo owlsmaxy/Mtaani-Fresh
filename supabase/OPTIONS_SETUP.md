@@ -59,6 +59,21 @@ because the database checks each group's default option at transaction end.
 The function runs as the caller and relies on the existing option-table RLS
 policies.
 
+## Admin CSV import
+
+Run `supabase/save_product_csv_import.sql` after `save_product_options.sql`.
+The CSV admin calls one RPC per product; that RPC creates or updates the
+product and calls the existing `save_product_option_groups` function in the
+same transaction. It matches by ID when supplied, or by trimmed,
+case-insensitive product name otherwise. The import interface accepts at most
+500 data rows, previews all rows before saving, and requires an explicit
+confirmation when existing option rows will be replaced. CSV does not import
+photos.
+
+CSV columns are `product_name,category,base_price,group,option,extra_price,
+stock_qty,is_default`, with optional `id`. Products without options have one
+row with `group` and `option` blank. Each option uses one row.
+
 Existing orders remain unchanged. Their saved totals and item JSON are not
 recalculated when a product or option is later edited.
 

@@ -97,6 +97,32 @@
             </div>
 
             <article class="card toolbar-card">
+              <div class="csv-tools" aria-labelledby="csv-tools-title">
+                <div class="csv-tools-copy">
+                  <h2 id="csv-tools-title">CSV catalog tools</h2>
+                  <p>Export products and their options one row per option, download the template, or preview imports (up to 500 rows) before saving.</p>
+                </div>
+                <div class="csv-tool-actions">
+                  <button id="export-products-csv" class="btn btn-secondary btn-sm" type="button">Export products</button>
+                  <button id="download-products-template" class="btn btn-light btn-sm" type="button">Download template</button>
+                  <label class="btn btn-secondary btn-sm csv-file-label" for="products-csv-file">Choose CSV</label>
+                  <input id="products-csv-file" class="csv-file-input" type="file" accept=".csv,text/csv" />
+                  <button id="import-products-csv" class="btn btn-primary btn-sm" type="button" disabled>Import valid rows</button>
+                </div>
+              </div>
+              <p id="csv-import-help" class="csv-import-help">Columns: product_name, category, base_price, group, option, extra_price, stock_qty, is_default; id is optional. Leave group and option blank for a product without options. Matching uses id first, otherwise trimmed product_name.</p>
+              <div id="csv-preview-status" class="csv-preview-status" role="status" aria-live="polite" hidden></div>
+              <label id="csv-replace-confirm-wrap" class="csv-replace-confirm" hidden>
+                <input id="csv-replace-confirm" type="checkbox" />
+                <span>I understand that the listed existing options will be replaced.</span>
+              </label>
+              <div id="csv-preview-wrap" class="csv-preview-wrap" hidden>
+                <div class="csv-preview-summary"><strong id="csv-preview-summary-text"></strong><span>Preview only — nothing is saved until you click Import valid rows.</span></div>
+                <div class="csv-preview-scroll"><table class="csv-preview-table">
+                  <thead><tr><th>CSV row</th><th>Product</th><th>Group / option</th><th>Base</th><th>Extra</th><th>Stock</th><th>Default</th><th>Action</th><th>Result</th></tr></thead>
+                  <tbody id="csv-preview-body"></tbody>
+                </table></div>
+              </div>
               <div class="products-toolbar">
                 <div class="search-field">
                   <label class="sr-only" for="admin-product-search">Search products</label>
