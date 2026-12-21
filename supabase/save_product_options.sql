@@ -79,3 +79,6 @@ $$;
 revoke all on function public.save_product_option_groups(uuid, jsonb) from public;
 revoke all on function public.save_product_option_groups(uuid, jsonb) from anon;
 grant execute on function public.save_product_option_groups(uuid, jsonb) to authenticated;
+
+-- Ensure PostgREST discovers this RPC immediately after the SQL is run.
+notify pgrst, 'reload schema';
