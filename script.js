@@ -95,6 +95,18 @@ const LOCAL_PRODUCTS = [
     stock_quantity: 50,
     icon: "🍵",
   },
+  {
+    id: "cereals",
+    name: "Cereals",
+    description: "Set price, pack size and stock in the admin dashboard.",
+    price: 0,
+    category: "Groceries",
+    image_url: "",
+    image_path: "",
+    available: false,
+    stock_quantity: 0,
+    icon: "🛒",
+  },
 ];
 
 // ---------- Page elements ----------
