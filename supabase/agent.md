@@ -1,0 +1,1 @@
+Never run SQL against the Supabase database without asking me first. Only rollback-only tests are allowed. Never run anything that inserts, updates or deletes permanent data.

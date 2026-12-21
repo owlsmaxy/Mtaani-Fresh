@@ -83,3 +83,6 @@ recalculated when a product or option is later edited.
 function. `save_product_options.sql` provides the admin's atomic save RPC.
 Run these files in Supabase SQL Editor in the order above before using the
 live options editor.
+
+
+Never run SQL against the Supabase database without asking me first. Only rollback-only tests are allowed. Never run anything that inserts, updates or deletes permanent data.
