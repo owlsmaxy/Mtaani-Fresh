@@ -861,7 +861,7 @@ function addOptionRow(rows, option = {}, groupIndex = 0) {
   const nameInput = document.createElement("input");
   nameInput.className = "option-name";
   nameInput.maxLength = 100;
-  nameInput.placeholder = "e.g. 1 litre";
+  nameInput.placeholder = "e.g. Mango";
   nameInput.value = option.name || "";
   nameField.append(nameLabel, nameInput);
 
@@ -900,6 +900,7 @@ function addOptionRow(rows, option = {}, groupIndex = 0) {
   row.append(defaultInput, nameField, priceField, stockField, remove);
   rows.append(row);
   if (!rows.querySelector(".option-default:checked")) defaultInput.checked = true;
+  return row;
 }
 
 function addOptionGroupEditor(group = {}) {
@@ -917,7 +918,7 @@ function addOptionGroupEditor(group = {}) {
   const nameInput = document.createElement("input");
   nameInput.className = "option-group-name";
   nameInput.maxLength = 80;
-  nameInput.placeholder = "e.g. Size";
+  nameInput.placeholder = "e.g. Flavour";
   nameInput.value = group.name || "";
   nameField.append(label, nameInput);
 
@@ -1689,7 +1690,10 @@ optionGroupsEditor.addEventListener("click", (event) => {
   if (button.dataset.action === "remove-group") {
     card.remove();
   } else if (button.dataset.action === "add-option") {
-    addOptionRow(card.querySelector(".option-rows"), { is_default: false }, Number(card.dataset.groupIndex));
+    const newRow = addOptionRow(card.querySelector(".option-rows"), { is_default: false }, Number(card.dataset.groupIndex));
+    const newOptionName = newRow.querySelector(".option-name");
+    newOptionName.focus();
+    newOptionName.scrollIntoView({ block: "nearest", behavior: "smooth" });
   } else if (button.dataset.action === "remove-option") {
     const rows = button.closest(".option-rows");
     const wasDefault = button.closest(".option-row").querySelector(".option-default").checked;
