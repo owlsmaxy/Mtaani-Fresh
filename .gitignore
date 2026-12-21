@@ -21,5 +21,11 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 Desktop.ini
-# Keep database files out of GitHub for now
-supabase/
+# Track Supabase SQL and Markdown documentation, but keep local Supabase state
+# and environment/config files containing credentials out of Git.
+supabase/*
+!supabase/*.sql
+!supabase/*.md
+supabase/.temp/
+supabase/.env
+supabase/.env.*

@@ -865,6 +865,8 @@ input {
 .options-dialog {
     width: min(520px, calc(100% - 28px));
     max-height: min(85vh, 720px);
+    overflow: auto;
+    overscroll-behavior: contain;
     padding: 0;
     border: 0;
     border-radius: 20px;
@@ -880,11 +882,23 @@ input {
 .option-group { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
 .option-group legend { margin-bottom: 5px; font-weight: 800; color: var(--navy); }
 .option-choice { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
-.option-choice:has(input:checked) { border-color: var(--green); background: #f0fdf4; }
-.option-choice input { accent-color: var(--green); }
+.option-choice:has(input:checked) { border: 2px solid var(--green-dark); padding: 11px; background: #f0fdf4; }
+.option-choice input { accent-color: var(--green-dark); }
+.option-choice:focus-within, .options-close:focus-visible, .options-dialog button:focus-visible {
+    outline: 3px solid #14532d;
+    outline-offset: 3px;
+}
 .options-dialog-footer { padding-top: 16px; border-top: 1px solid var(--border); }
 .options-dialog-footer strong { display: grid; gap: 4px; color: var(--muted); font-size: .8rem; }
 .options-dialog-footer strong span { color: var(--navy); font-size: 1.1rem; }
+
+@media (max-width: 420px) {
+    .options-dialog { width: calc(100% - 20px); max-height: 90dvh; border-radius: 16px; }
+    .options-dialog-card { padding: 18px; }
+    .options-dialog-heading, .options-dialog-footer { align-items: flex-start; gap: 12px; }
+    .options-dialog-footer { flex-direction: column; }
+    .options-dialog-footer .button { width: 100%; }
+}
 
 /* ---------- Empty search state ---------- */
 .empty-state {

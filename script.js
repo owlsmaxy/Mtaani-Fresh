@@ -139,6 +139,7 @@ const optionsTitle = document.getElementById("options-title");
 const optionsGroups = document.getElementById("options-groups");
 const optionsPrice = document.getElementById("options-price");
 let dialogProduct = null;
+let optionsDialogReturnFocus = null;
 
 const supabaseClient =
   typeof window !== "undefined" && typeof window.createMtaaniSupabaseClient === "function"
@@ -371,6 +372,7 @@ function removeItem(key) {
 }
 
 function openOptionsDialog(product) {
+  optionsDialogReturnFocus = document.activeElement;
   dialogProduct = product;
   optionsTitle.textContent = `Choose ${product.name}`;
   optionsGroups.replaceChildren();
@@ -399,7 +401,24 @@ function openOptionsDialog(product) {
   }
   updateDialogPrice();
   optionsDialog.showModal();
+  optionsGroups.querySelector("input:not(:disabled)")?.focus();
 }
+
+optionsDialog.addEventListener("close", () => {
+  optionsDialogReturnFocus?.focus?.();
+  optionsDialogReturnFocus = null;
+  dialogProduct = null;
+});
+optionsDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  optionsDialog.close();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && optionsDialog.open) {
+    event.preventDefault();
+    optionsDialog.close();
+  }
+});
 
 function updateDialogPrice() {
   if (!dialogProduct) return;

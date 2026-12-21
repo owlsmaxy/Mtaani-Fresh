@@ -35,6 +35,33 @@ Everything currently runs locally in the browser with no external backend requir
 3. Right-click `index.html` and choose **Open with Live Server**.
    - Alternatively, you can double-click `index.html` to open it directly in your browser.
 
+## How to add products with options
+
+### Set up the database (once)
+
+In the Supabase dashboard, open **SQL Editor** and run these files in order:
+
+1. `supabase/schema_options.sql` — creates option groups/options and installs the server-side `create_order` function that recalculates prices and checks selections and stock.
+2. `supabase/save_product_options.sql` — installs the admin-only atomic option-group save function used by the dashboard.
+3. `supabase/save_product_csv_import.sql` — optional; installs the atomic save function needed by CSV import. Run it after step 2.
+
+The base schema (`supabase/schema.sql`) must already be installed. Do not run the sample seed file unless you want its sample products. Do not rely on prices sent by a browser: the database calculates order prices from the saved base price and selected option extras.
+
+### Add or edit a product in the admin
+
+1. Open the admin dashboard and sign in with an account listed in `public.admins`.
+2. Add a product (or edit an existing one) and set its **base price**. This is the price before option extras.
+3. Add one or more option groups, such as **Size** or **Flavour**. Mark a group required if the shopper must choose one.
+4. Add the choices to each group. Set each extra price (zero is allowed), optionally set stock, and choose exactly one default per group.
+5. Check the displayed combination-price preview, then save. The preview is for staff convenience; the server remains authoritative at checkout.
+6. For a product with no choices, leave the option groups empty and save as usual.
+
+### Bulk import/export
+
+Use the admin CSV controls to download the template, export the current catalog, or import a CSV. The template contains two clearly marked example products. Use one row per option; repeat `product_name` for rows belonging to one product. Leave `group` and `option` blank for a product without options. Use the dry-run preview to resolve row errors. If the preview says existing options will be replaced, tick the confirmation before importing. Imports are limited to 500 data rows; pictures are not imported. Exported prices are whole KSh values, and the export is UTF-8 with BOM for Excel compatibility.
+
+Keep a backup before replacing an existing catalog. Importing the same file again updates the matched product instead of adding a duplicate.
+
 ## Preparing for Supabase & GitHub (Next Stages)
 
 ### Git & Private GitHub Repository
