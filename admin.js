@@ -955,6 +955,7 @@ function addOptionGroupEditor(group = {}) {
 
   card.append(head, rows, actions);
   optionGroupsEditor.append(card);
+  return card;
 }
 
 function collectOptionGroups() {
@@ -1679,8 +1680,12 @@ if (adminResetFiltersBtn) {
 
 productForm.addEventListener("submit", handleProductSubmit);
 addOptionGroupBtn.addEventListener("click", () => {
-  addOptionGroupEditor();
+  const card = addOptionGroupEditor();
   renderOptionPricePreview();
+  card.scrollIntoView({
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    block: "nearest",
+  });
 });
 optionGroupsEditor.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-action]");
