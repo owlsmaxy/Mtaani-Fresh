@@ -662,7 +662,30 @@ function renderProducts() {
 function renderFeaturedProducts() {
   const grid = document.getElementById("featured-grid");
   if (!grid) return;
-  grid.replaceChildren(...products.slice(0, 5).map(createProductCard));
+  const lanes = [
+    { direction: "left", speed: 46, offset: 0 },
+    { direction: "right", speed: 57, offset: 2 },
+    { direction: "left", speed: 68, offset: 4 },
+  ];
+  const rows = lanes.map((lane, laneIndex) => {
+    const row = document.createElement("div");
+    row.className = `marquee-row marquee-row-${lane.direction}`;
+    row.style.setProperty("--marquee-duration", `${lane.speed}s`);
+    row.style.setProperty("--row-offset", `${laneIndex * 23}px`);
+    const track = document.createElement("div");
+    track.className = "marquee-track";
+    const ordered = products.map((_, index) => products[(index + lane.offset) % products.length]);
+    const firstSet = document.createElement("div");
+    firstSet.className = "marquee-set";
+    ordered.forEach((product) => firstSet.append(createProductCard(product)));
+    const secondSet = firstSet.cloneNode(true);
+    secondSet.setAttribute("aria-hidden", "true");
+    secondSet.querySelectorAll("button").forEach((button) => { button.tabIndex = -1; });
+    track.append(firstSet, secondSet);
+    row.append(track);
+    return row;
+  });
+  grid.replaceChildren(...rows);
 }
 
 function startHeroSlider() {
