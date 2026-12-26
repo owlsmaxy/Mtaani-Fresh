@@ -1470,3 +1470,24 @@ body{font-family:Poppins,system-ui,sans-serif;background:#fafaf7;color:#193b28}
         padding: 4px 0 12px;
     }
 }
+
+/* Open or closed badge: readable on the light hero background */
+.status.open {
+    border: 1px solid #16a34a;
+    background: #dcfce7;
+    color: #14532d;
+}
+
+.status.closed {
+    border: 1px solid #dc2626;
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.status.open::before {
+    background: #16a34a;
+}
+
+.status.closed::before {
+    background: #dc2626;
+}
