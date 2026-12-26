@@ -22,6 +22,10 @@ const CATEGORY_ICONS = {
   Groceries: "🛒",
   "Fresh Produce": "🥬",
   Cereals: "🌾",
+  "Legumes": "🫘",
+  "Cosmetics": "🧴",
+  "Cooking Essentials": "🧂",
+  "Canned Foods": "🥫",
 };
 
 const client = window.createMtaaniSupabaseClient();
