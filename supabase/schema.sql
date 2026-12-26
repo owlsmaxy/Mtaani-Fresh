@@ -73,7 +73,8 @@ create table if not exists public.products (
       'Snacks',
       'Drinks',
       'Groceries',
-      'Fresh Produce'
+      'Fresh Produce',
+      'Cereals'
     )
   ),
   image_url text,

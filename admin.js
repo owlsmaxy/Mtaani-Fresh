@@ -21,6 +21,7 @@ const CATEGORY_ICONS = {
   Drinks: "🍵",
   Groceries: "🛒",
   "Fresh Produce": "🥬",
+  Cereals: "🌾",
 };
 
 const client = window.createMtaaniSupabaseClient();
