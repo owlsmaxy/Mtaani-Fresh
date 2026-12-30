@@ -2561,3 +2561,7 @@ body {
 .status.closed::before {
     background: #dc2626;
 }
+
+.marquee-track {
+    animation-duration: 90s !important;
+}
