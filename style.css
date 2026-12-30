@@ -2345,7 +2345,7 @@ body {
     display: flex;
     width: max-content;
     will-change: transform;
-    animation: marquee-left var(--marquee-duration, 150s) linear infinite
+    animation: marquee-left 85s linear infinite !important
 }
 
 .marquee-row-right .marquee-track {
